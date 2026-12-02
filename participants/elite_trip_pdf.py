@@ -56,7 +56,8 @@ def render_consent_pdf(context):
     from weasyprint.text.fonts import FontConfiguration
 
     assets, allowed, roots = _pdf_assets()
-    engine = Engine(dirs=[str(Path(__file__).parent / "templates")], autoescape=True)
+    engine = Engine(dirs=[str(Path(__file__).parent / "templates")], autoescape=True,
+                    libraries={"trip_times": "participants.templatetags.trip_times"})
     template = engine.get_template("participants/elite_trips/consent_pdf.html")
     # Strip SafeString provenance from all plain-text inputs. Templates still use
     # autoescape; guardian notes and names never become HTML/CSS/URL fragments.
