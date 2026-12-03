@@ -238,8 +238,10 @@ class TripNotificationTests(EliteTripFixtureMixin, TestCase):
         trip = self.status(trip, "closed")
         self.assertEqual(notifications.trip_attention_count(owner), 1)
         trip = self.status(trip, "cancelled")
-        self.assertEqual(notifications.own_trip_notifications(owner).filter(read_at=None).count(), 2)
-        self.assertEqual(notifications.trip_attention_count(owner), 1)
+        self.assertEqual(notifications.own_trip_notifications(owner).filter(read_at=None).count(), 0)
+        self.assertEqual(notifications.trip_attention_count(owner), 0)
+        self.assertEqual(EliteTripNotification.objects.filter(
+            nomination=self.nomination(trip), read_at=None).count(), 2)
 
     def test_twenty_one_unread_progress_and_older_unread_precedes_newer_read(self):
         trip = self.approved_trip()

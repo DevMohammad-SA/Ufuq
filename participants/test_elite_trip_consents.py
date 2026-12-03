@@ -600,7 +600,11 @@ class EliteTripDatabaseTests(EliteTripFixtureMixin, TestCase):
                 self.assertIn(response.status_code, (400, 403, 404, 409))
                 self.assertFalse(trip_models()[2].objects.filter(nomination=n).exists())
                 owner = self.login(self.a[1].user)
-                self.assertEqual(owner.get(self.url("trip_consent_detail", existing)).status_code, 200)
+                before = self.domain_state()
+                self.assertEqual(owner.get(self.url("trip_consent_detail", existing)).status_code,
+                                 200 if status == "closed" else 404)
+                self.assertEqual(self.client.get(self.url("trip_consent_detail", existing)).status_code, 200)
+                self.assertEqual(self.domain_state(), before)
 
     def test_close_cancel_are_confirmed_post_only(self):
         trip = self.approved_trip()

@@ -31,6 +31,8 @@ RIYADH = ZoneInfo("Asia/Riyadh")
 REVIEW_SALT = "participants.elite-trip.guardian-review.v1"
 REVIEW_MAX_AGE = 15 * 60
 PUBLISHED_STATUSES = (EliteTrip.Status.APPROVED, EliteTrip.Status.CLOSED, EliteTrip.Status.CANCELLED)
+# Cancellation history remains stored for managers, not visible to students.
+STUDENT_VISIBLE_STATUSES = (EliteTrip.Status.APPROVED, EliteTrip.Status.CLOSED)
 
 
 def _fresh_user(user):
@@ -369,7 +371,7 @@ def own_nominations(user, *, selected=False):
     if not can_use_student_trips(user):
         return EliteTripNomination.objects.none()
     query = EliteTripNomination.objects.filter(participant__user_id=user.pk, frozen_member=True,
-                trip__status__in=PUBLISHED_STATUSES, trip__approved_at__isnull=False)
+                trip__status__in=STUDENT_VISIBLE_STATUSES, trip__approved_at__isnull=False)
     return query.filter(is_selected=True) if selected else query
 
 
