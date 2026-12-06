@@ -9,5 +9,7 @@
 </main>
 {% endblock %}
 {% block scripts %}
+{% if not request.student_simulation %}
 <script src="{% static 'js/elite-trips.js' %}?v=20261116-consent1" defer></script>
+{% endif %}
 {% endblock %}

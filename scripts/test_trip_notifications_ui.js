@@ -117,6 +117,7 @@ function setup(options = {}) {
   const root = make('section', {'data-trip-notifications': '', 'data-trips-url': options.tripsURL || tripsPath,
     'data-notifications-url': options.feedURL || feedPath, 'data-unread-count': initial.unread_count,
     'data-attention-count': initial.attention_count}); dom.appendChild(root);
+  if (options.readOnly) root.setAttribute('data-notifications-readonly', 'true');
   for (const [tag, attr] of [['ul','data-notifications-list'],['p','data-notifications-empty'],['span','data-notifications-count'],
     ['p','data-notifications-status'],['button','data-notifications-refresh']]) root.appendChild(make(tag, {[attr]: ''}));
   const refresh = root.querySelector('[data-notifications-refresh]'); refresh.hidden = true;
@@ -190,6 +191,21 @@ function unchanged(f, text, unread = '1') {
   assert.doesNotMatch(f.status.textContent, /^تم تأكيد الاطلاع/);
 }
 (async () => {
+  await run('simulation refresh renders unread state without forms or acknowledgement POST', async () => {
+    const f = setup({readOnly:true});
+    assert.equal(f.form(),null); assert.match(f.list.textContent,/المحاكاة لا تسجل الاطلاع/);
+    assert.equal(f.badge.textContent,'1'); f.manual();
+    await f.reply(payload([notification(1),notification(2)],{unread_count:2}));
+    assert.equal(f.form(1),null); assert.equal(f.form(2),null);
+    assert.equal(f.badge.textContent,'2'); assert.equal(f.requests.every(r=>r.settings.method==='GET'),true);
+    await f.tick(30000); await f.reply();
+    assert.equal(f.requests.length,2); assert.equal(f.requests[1].settings.method,'GET');
+    assert.equal(f.form(),null); assert.equal(f.badge.textContent,'1');
+    const fake = f.document.createElement('form'); fake.setAttribute('data-notification-read','');
+    const event=f.root.dispatch('submit',{target:fake}); assert.equal(event.defaultPrevented,true);
+    assert.equal(f.requests.length,2); assert.match(f.status.textContent,/المحاكاة للعرض فقط/);
+    const native=setup({readOnly:true,noFetch:true}); assert.equal(native.form(),null);
+  });
   await run('actual templates: escaped text, native POST + CSRF, only two scoped integrations and unchanged card states', () => {
     assert.match(partial, /{{ notification.message }}/);
     assert.doesNotMatch(partial, /\|safe|autoescape off|onclick=/);
@@ -200,7 +216,7 @@ function unchanged(f, text, unread = '1') {
       const text = fs.readFileSync(path.join(rootPath, filename), 'utf8');
       assert.equal(text.match(/include "participants\/elite_trips\/_notifications.html"/g)?.length, 1);
       assert.match(text, /css\/trip-notifications.css' %}\?v=20261116-notify1/);
-      assert.match(text, /js\/trip-notifications.js' %}\?v=20261116-notify1" defer/);
+      assert.match(text, /js\/trip-notifications.js' %}\?v=20261204-simulation1" defer/);
       assert.match(text, /{% block scripts %}\s*{{ block.super }}/);
     }
     const cards = fs.readFileSync(path.join(rootPath, 'participants/templates/participants/elite_trips/_student_cards.html'), 'utf8');

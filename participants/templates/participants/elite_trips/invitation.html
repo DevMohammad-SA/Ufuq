@@ -7,6 +7,7 @@
 <form class="et-panel" method="post" action="{% url 'participants:trip_invitation' nomination.pk %}" data-signature-form data-elite-post>
   {% csrf_token %}<input type="hidden" name="action" value="review">
   <h2>قرار ولي الأمر</h2>
+  {% if request.student_simulation %}<fieldset disabled style="border:0;padding:0;margin:0"><legend>معاينة الاستمارة — لا يمكن إرسال موافقة من المحاكاة</legend>{% endif %}
   <p class="et-notice">{{ verification_disclosure }}</p>
   <fieldset><legend>هل توافق على مشاركة الطالب في الرحلة؟ <span aria-hidden="true">*</span></legend><p class="et-hint">اختر قرارًا صريحًا؛ لم يتم تحديد موافقة أو رفض مسبقًا. التوقيع والإقرار مطلوبان للقرارين.</p><div class="et-decision-options">
     {% for option in form.decision %}<label class="et-check et-decision" for="{{ option.id_for_label }}">{{ option.tag }}<span>{{ option.choice_label }}</span></label>{% endfor %}
@@ -36,6 +37,7 @@
   <p class="et-hint">هذه الخطوة تعرض المراجعة فقط؛ لا يُحفظ الرد إلا بعد التأكيد النهائي في الصفحة التالية. بعد الحفظ لا يمكن تعديل الرد أو مسحه من الواجهة.</p>
   <p class="et-submit-status" data-submit-status role="status" aria-live="polite"></p>
   <noscript><p class="et-notice et-notice--error">JavaScript مطلوب لرسم التوقيع ومراجعته. لا يمكن إرسال استمارة موقعة من هذا المتصفح وهو معطّل؛ لم يتم حفظ أي رد.</p></noscript>
+  {% if request.student_simulation %}</fieldset>{% endif %}
 </form>
 {% else %}
 <section class="et-panel"><h2>عرض تاريخي للرحلة</h2><p class="et-notice">{% if consent %}سبق حفظ الرد؛ لا تتاح استمارة جديدة أو تعديل للرد المحفوظ.{% else %}هذه الرحلة {{ trip.get_status_display }}؛ لا يمكن إرسال رد جديد.{% endif %}</p>{% if consent %}<a class="et-button" href="{% url 'participants:trip_consent_detail' consent.pk %}">عرض الرد المحفوظ</a>{% endif %}<a class="et-button" href="{% url 'participants:student_trips' %}">العودة إلى رحلاتي</a></section>

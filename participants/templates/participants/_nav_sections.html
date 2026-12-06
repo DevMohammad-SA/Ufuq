@@ -26,6 +26,9 @@
     {% endfor %}
   </div>
 {% endfor %}
+{% if request.student_simulation %}
+<a class="side-link side-link--logout" href="{{ request.student_simulation.exit_url }}">العودة لحساب المدير</a>
+{% else %}
 <form class="side-logout" method="post" action="{% url 'accounts:logout' %}">
   {% csrf_token %}
   <button type="submit" class="side-link side-link--logout">
@@ -33,3 +36,4 @@
     <span class="side-link__label">خروج</span>
   </button>
 </form>
+{% endif %}

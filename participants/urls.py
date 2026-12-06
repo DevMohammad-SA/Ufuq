@@ -12,6 +12,7 @@ from .management_views import (
 from .participant_lifecycle import ParticipantDeleteView, ParticipantRestoreView
 from .student_management import StudentManagementListView
 from .supervisor_permissions import SupervisorStudentReportsView
+from .student_simulation import StudentSimulationListView, StudentSimulationView
 from .elite_trip_views import (
     EliteTripListView, EliteTripEditView, EliteTripReviewView, EliteTripResponsesView,
     StudentTripsView, TripInvitationView, TripConsentDetailView, TripConsentPDFView,
@@ -23,6 +24,9 @@ app_name = "participants"
 urlpatterns = [
     path("dashboard/", views.ParticipantDashboardView.as_view(), name="dashboard"),
     path("supervisor/dashboard/", views.SupervisorDashboardView.as_view(), name="supervisor_dashboard"),
+    path("student-simulation/", StudentSimulationListView.as_view(), name="student_simulation_list"),
+    path("student-simulation/<int:student_pk>/", StudentSimulationView.as_view(), name="student_simulation_start"),
+    path("student-simulation/<int:student_pk>/<path:student_path>", StudentSimulationView.as_view(), name="student_simulation"),
     path("quran-circle/", views.QuranCircleAttendanceView.as_view(), name="quran_circle_attendance"),
     path("weekly-activity/", views.WeeklyActivityAttendanceView.as_view(), name="weekly_activity_attendance"),
     path("elite-trip-attendance/", views.EliteTripAttendanceView.as_view(), name="elite_trip_attendance"),

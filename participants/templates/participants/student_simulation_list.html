@@ -1,0 +1,20 @@
+{% extends "participants/app_base.html" %}
+{% load static %}
+{% block title %}محاكاة حساب طالب — رحّال{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="{% static 'css/student-simulation.css' %}?v=20261204-simulation1">
+<main class="simulation-list">
+  <header><h1>محاكاة حساب طالب</h1><p>اختر الطالب لعرض حسابه كما يراه، دون تغيير بيانات دخوله أو حفظ أي إجراء.</p></header>
+  <form method="get" class="simulation-filter" aria-label="البحث عن طالب للمحاكاة">
+    <label>اسم الطالب أو اسم المستخدم<input type="search" name="q" value="{{ q }}" maxlength="100" placeholder="ابحث عن طالب"></label>
+    <label>البيئة<select name="group"><option value="">جميع البيئات</option>{% for group in groups %}<option value="{{ group.pk }}"{% if group_value == group.pk|stringformat:'s' %} selected{% endif %}>{{ group.name }}</option>{% endfor %}</select></label>
+    <button type="submit">بحث</button><a class="simulation-button simulation-button--plain" href="{% url 'participants:student_simulation_list' %}">إلغاء الفلتر</a>
+  </form>
+  <p class="simulation-help">الحسابات المؤرشفة أو ذات الصلاحيات الإدارية لا تتاح للمحاكاة؛ لا يُعاد تفعيل أي حساب هنا.</p>
+  <ul class="simulation-students">
+    {% for student in students %}<li><div><strong>{{ student.user.full_name|default:'طالب' }}</strong><span>{{ student.group.name|default:'دون بيئة' }}</span></div><a class="simulation-button" href="{% url 'participants:student_simulation_start' student_pk=student.pk %}">محاكاة الحساب</a></li>
+    {% empty %}<li>لا يوجد طلاب مطابقون للبحث.</li>{% endfor %}
+  </ul>
+  {% if students.has_other_pages %}<nav class="simulation-pagination" aria-label="صفحات الطلاب">{% if students.has_previous %}<a class="simulation-button simulation-button--plain" href="?{{ querystring }}&amp;page={{ students.previous_page_number }}">السابق</a>{% endif %}<span>صفحة {{ students.number }} من {{ students.paginator.num_pages }}</span>{% if students.has_next %}<a class="simulation-button simulation-button--plain" href="?{{ querystring }}&amp;page={{ students.next_page_number }}">التالي</a>{% endif %}</nav>{% endif %}
+</main>
+{% endblock %}

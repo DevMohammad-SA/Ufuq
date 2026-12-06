@@ -136,7 +136,7 @@ table.roster tr:last-child td{border-bottom:none}
                 {% csrf_token %}
                 <input type="hidden" name="product_id" value="{{ product.id }}">
                 <button type="submit" class="btn-order"
-                        {% if participant.purchase_points < product.price %}disabled{% endif %}>
+                        {% if request.student_simulation or participant.purchase_points < product.price %}disabled{% endif %}>
                   اطلب
                 </button>
               </form>

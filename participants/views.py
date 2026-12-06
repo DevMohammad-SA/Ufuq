@@ -545,10 +545,18 @@ def build_navbar(user, active_key):
                 ICON_LEDGER, "students", False,
             ))
         from .elite_trips import can_manage_elite_trips
-        if can_manage_elite_trips(user):
+        general_student_tools = can_manage_elite_trips(user)
+        if general_student_tools:
             student_entries.append((
                 "elite_trip_list", "ترشيح رحلة النخبة", "participants:elite_trip_list",
                 ICON_ACTIVITY, "students", False,
+            ))
+        # Both links require the same fresh active general role; avoid a
+        # duplicate navbar query. The simulation dispatcher rechecks itself.
+        if general_student_tools:
+            student_entries.append((
+                "student_simulation_list", "محاكاة حساب طالب", "participants:student_simulation_list",
+                ICON_DATA, "students", False,
             ))
         # Insert immediately after the existing students run, or before the
         # next section, so Django's consecutive regroup keeps one heading.
@@ -2225,6 +2233,8 @@ class ParticipantsDataView(PrivateReportResponseMixin, LoginRequiredMixin, UserP
         context["can_manage_accounts"] = can_manage_accounts(self.request.user)
         context["can_manage_students"] = can_manage_students(self.request.user)
         context["can_prepare_reports"] = can_prepare_reports(self.request.user)
+        from .student_simulation import can_simulate_students
+        context["can_simulate_students"] = can_simulate_students(self.request.user)
         from .participant_lifecycle import participant_status
         context["participant_status"] = participant_status(self.request)
         return context

@@ -20,7 +20,7 @@ from .models import EliteTrip, EliteTripNomination, GuardianTripConsent, Group
 
 # Include missing/malformed paths and APPEND_SLASH redirects within these new
 # feature prefixes, not only URL-resolved successful callbacks.
-_PRIVATE_PATH = re.compile(r"^/participants/(?:elite-trips|my-trips|trip-invitations|trip-consents)(?:/.*)?$")
+_PRIVATE_PATH = re.compile(r"^/participants/(?:elite-trips|my-trips|trip-invitations|trip-consents|student-simulation)(?:/.*)?$")
 _LOGGER = logging.getLogger(__name__)
 
 

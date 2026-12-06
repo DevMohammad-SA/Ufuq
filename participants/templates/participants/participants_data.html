@@ -232,6 +232,7 @@ th.sortable:not(.sort-asc):not(.sort-desc) .sort-arrow:after{content:"▲▼"}
                       {% if participant.user.is_active %}
                         <a class="roster-edit-link" href="{% url 'participants:participant_edit' pk=participant.pk %}">تعديل</a>
                         <a class="roster-edit-link roster-delete-link" href="{% url 'participants:participant_delete' pk=participant.pk %}">أرشفة</a>
+                        {% if can_simulate_students and not participant.user.is_staff and not participant.user.is_superuser %}<a class="roster-edit-link" href="{% url 'participants:student_simulation_start' student_pk=participant.pk %}">محاكاة الحساب</a>{% endif %}
                       {% else %}
                         <a class="roster-edit-link" href="{% url 'participants:student_detail' pk=participant.pk %}">التفاصيل</a>
                         <a class="roster-edit-link roster-restore-link" href="{% url 'participants:participant_restore' pk=participant.pk %}">إعادة تفعيل</a>

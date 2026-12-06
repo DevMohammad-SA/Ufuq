@@ -1,0 +1,4 @@
+<aside class="simulation-banner" aria-label="وضع محاكاة حساب الطالب">
+  <div><strong>محاكاة للعرض فقط — {{ request.student_simulation.student.user.full_name|default:'طالب' }}</strong><p>أنت تشاهد حساب الطالب؛ لا يُحفظ أي تغيير ولا تتغير بيانات دخوله.</p>{% if request.student_simulation.student.user.must_set_password %}<p>لم يعيّن الطالب كلمة مروره بعد؛ هذه معاينة لصفحاته بعد الإعداد، دون تغيير حالة حسابه.</p>{% endif %}</div>
+  <a class="simulation-button" href="{{ request.student_simulation.exit_url }}">العودة لحساب المدير</a>
+</aside>

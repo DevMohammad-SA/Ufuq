@@ -53,6 +53,7 @@
 | View | المسار (`name`) | `test_func()` — من يُسمح له |
 |------|------------------|------------------------------|
 | `HomeView` | `home` (في `config/urls.py`) | **عام** — `TemplateView` بلا أي mixin؛ صفحة الهبوط لا تتطلب دخولًا |
+| `StudentSimulationListView` / `StudentSimulationView` | `student_simulation_list` / `student_simulation_start` / `student_simulation` | المشرف العام النشط فقط، مستقل عن منح التقارير؛ هدف طالب عادي نشط غير إداري. GET/HEAD لمنافذ قراءة صريحة، بكل ملكية الطالب ودون تغيير الدخول أو حفظ عمليات. [التفاصيل](student-simulation.md) |
 | `ParticipantDashboardView` | `dashboard` | `role == PARTICIPANT` و`is_active=True` — تعرض بيانات الطالب وترتيبه فقط، وترفض أدوار المشرفين قبل تحميل سياق المشارك |
 | `SupervisorDashboardView` | `supervisor_dashboard` | `role in (GROUP_SUPERVISOR, GENERAL_SUPERVISOR, SUPERADMIN)`؛ مشرف البيئة مقيد ببيئاته المسندة والبقية يختارون أي بيئة |
 | `StudentReportView` **(غير موسوم بعد)** | `student_report` | `role in (GROUP_SUPERVISOR, GENERAL_SUPERVISOR, SUPERADMIN)` — تقرير قراءة فقط؛ مشرف البيئة يرى كل بيئاته المسندة |

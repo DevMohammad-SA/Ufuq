@@ -193,7 +193,9 @@ function outsideBlocks(templateText, target) {
       const prefix = base.slice(0, base.indexOf('pwa/_install.html'));
       assert.ok(prefix.lastIndexOf('<form') <= prefix.lastIndexOf('</form>'), 'Invite outside native forms');
       if (filename.startsWith('accounts')) assert.ok(prefix.indexOf('{% block form_content %}{% endblock %}') > -1);
-      if (filename.startsWith('participants')) assert.match(base, /<div class="wrap">\s*{% include "pwa\/_install.html" %}\s*{% block content %}/);
+      if (filename.startsWith('participants')) {
+        assert.match(base, /<div class="wrap">\s*{% if request.student_simulation %}{% include "participants\/_student_simulation_banner.html" %}{% else %}{% include "pwa\/_install.html" %}{% endif %}\s*{% block content %}/);
+      }
       if (filename.startsWith('templates/')) assert.ok(base.indexOf('pwa/_install.html') < base.indexOf('<div class="stat-strip">'));
     }
   });

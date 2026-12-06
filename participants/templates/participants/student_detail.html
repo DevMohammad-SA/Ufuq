@@ -62,6 +62,7 @@
     <p class="page-sub">سجل الطالب الكامل ضمن نطاق صلاحياتك. جميع السجلات أدناه للعرض فقط.</p>
   </div>
   <div class="detail-actions">
+    {% if can_simulate_student %}<a class="detail-back detail-edit" href="{% url 'participants:student_simulation_start' student_pk=participant.pk %}">محاكاة حساب الطالب</a>{% endif %}
     {% if can_manage_students or can_manage_accounts %}
       {% if participant.user.is_active %}
         <a class="detail-back detail-edit" href="{% url 'participants:participant_edit' pk=participant.pk %}">تعديل بيانات المشارك</a>

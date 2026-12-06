@@ -78,6 +78,7 @@
               <form method="post" enctype="multipart/form-data">
                 {% csrf_token %}
                 <input type="hidden" name="task_id" value="{{ task.id }}">
+                {% if request.student_simulation %}<fieldset disabled style="border:0;padding:0;margin:0"><legend>معاينة نموذج التسليم — دون حفظ</legend>{% endif %}
                 {% if task.require_all_formats %}
                   <p class="task-meta">هذه المهمة تتطلب تقديم كل الصيغ التالية معًا: {{ task.get_allowed_formats_display }}</p>
                   {% if task.has_text_format %}
@@ -113,6 +114,7 @@
                   </div>
                 {% endif %}
                 <button type="submit" class="btn">{% if existing_submission and existing_submission.status == "returned" %}إعادة إرسال المهمة{% else %}تسليم المهمة{% endif %}</button>
+                {% if request.student_simulation %}</fieldset>{% endif %}
               </form>
             {% endif %}
           </article>

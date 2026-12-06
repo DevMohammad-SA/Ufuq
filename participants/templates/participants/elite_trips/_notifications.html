@@ -2,6 +2,7 @@
 {% if trip_notifications_enabled %}
 <section class="trip-notifications" data-trip-notifications dir="rtl" aria-labelledby="trip-notifications-heading"
          data-notifications-url="{{ trip_notifications_url }}" data-trips-url="{% url 'participants:student_trips' %}"
+         {% if request.student_simulation %}data-notifications-readonly="true"{% endif %}
          data-unread-count="{{ trip_notifications_unread|unlocalize }}" data-attention-count="{{ trip_notifications_attention|unlocalize }}">
   <header class="trip-notifications__header">
     <div>
@@ -25,6 +26,8 @@
         <a class="trip-notifications__button" href="{{ notification.url }}">تفاصيل الرحلة</a>
         {% if notification.read_at %}
         <span class="trip-notifications__read-stamp">تم الاطلاع: <time datetime="{{ notification.read_at }}">{{ notification.read_at }}</time></span>
+        {% elif request.student_simulation %}
+        <span class="trip-notifications__read-stamp">المحاكاة لا تسجل الاطلاع</span>
         {% else %}
         <form method="post" action="{{ notification.read_url }}" data-notification-read data-notification-id="{{ notification.id|unlocalize }}">
           {% csrf_token %}

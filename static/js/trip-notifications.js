@@ -34,6 +34,7 @@
     var seed = root.querySelector('#trip-notifications-initial');
     var csrf = root.querySelector('[data-notifications-csrf] input[name="csrfmiddlewaretoken"]');
     if (!list || !empty || !badge || !status || !refresh || !seed || !csrf) return;
+    var readOnly = root.dataset.notificationsReadonly === 'true';
     var trips = safeURL(root.dataset.tripsUrl);
     var feed = safeURL(root.dataset.notificationsUrl);
     var busy = false, stopped = false, pageActive = true, timer = null, controller = null;
@@ -123,6 +124,8 @@
           var readStamp = element('span', 'trip-notifications__read-stamp', 'تم الاطلاع: ');
           readStamp.appendChild(time(item.read_at));
           actions.appendChild(readStamp);
+        } else if (readOnly) {
+          actions.appendChild(element('span', 'trip-notifications__read-stamp', 'المحاكاة لا تسجل الاطلاع'));
         } else {
           var form = element('form');
           form.setAttribute('method', 'post');
@@ -233,6 +236,7 @@
       var form = event.target;
       if (!form.matches('form[data-notification-read]')) return;
       event.preventDefault();
+      if (readOnly) { say('المحاكاة للعرض فقط؛ لم تُسجل قراءة جديدة.', false); return; }
       if (stopped || !pageActive) { say('تعذّر تأكيد القراءة. أعد تحميل الصفحة للتحقق من جلسة الحساب.', true); return; }
       if (busy) { say('يجري تحديث الإشعارات؛ أعد محاولة تأكيد الاطلاع بعد اكتمال الطلب.', true); return; }
       var id = Number(form.getAttribute('data-notification-id'));
