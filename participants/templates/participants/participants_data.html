@@ -121,9 +121,13 @@ th.sortable.sort-asc .sort-arrow:after{content:"▲"}
 th.sortable.sort-desc .sort-arrow:after{content:"▼"}
 th.sortable:not(.sort-asc):not(.sort-desc) .sort-arrow:after{content:"▲▼"}
 
-/* زر تصدير PDF يتبع العمود واتجاه الفرز الحاليين. */
+/* زرا التصدير يتبعان العمود واتجاه الفرز الحاليين. */
+.roster-export-actions{display:flex;flex-wrap:wrap;gap:8px}
 .export-pdf-btn{
-  display:inline-block;
+  display:inline-flex;
+  align-items:center;
+  min-height:44px;
+  box-sizing:border-box;
   margin-bottom:var(--s2);
   border:1.5px solid var(--line);
   background:#fff;
@@ -171,7 +175,12 @@ th.sortable:not(.sort-asc):not(.sort-desc) .sort-arrow:after{content:"▲▼"}
     {% if not participants %}
       <p class="empty-note">لا توجد بيانات مشاركين لعرضها حتى الآن.</p>
     {% else %}
-      {% if can_prepare_reports %}<a href="{% url 'participants:participants_data_pdf' %}?status={{ participant_status|urlencode }}" id="export-pdf-btn" class="export-pdf-btn">تصدير PDF</a>{% endif %}
+      {% if can_prepare_reports %}
+        <div class="roster-export-actions">
+          <a href="{% url 'participants:participants_data_pdf' %}?status={{ participant_status|urlencode }}" id="export-pdf-btn" class="export-pdf-btn" download>تصدير PDF</a>
+          <a href="{% url 'participants:participants_data_excel' %}?status={{ participant_status|urlencode }}" id="export-excel-btn" class="export-pdf-btn" download>تصدير Excel</a>
+        </div>
+      {% endif %}
 
       <input type="text" id="roster-search" class="roster-search" placeholder="ابحث بالاسم أو رقم الهوية…" autocomplete="off">
 
@@ -251,5 +260,5 @@ th.sortable:not(.sort-asc):not(.sort-desc) .sort-arrow:after{content:"▲▼"}
 {% endblock %}
 
 {% block scripts %}
-<script src="{% static 'js/participants-data.js' %}?v=20261112-sort1" defer></script>
+<script src="{% static 'js/participants-data.js' %}?v=20261208-excel1" defer></script>
 {% endblock %}

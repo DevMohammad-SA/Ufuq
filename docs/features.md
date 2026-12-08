@@ -402,6 +402,38 @@
   > جهاز تطوير محلي بعينه (خاصية بيئة، لا نقصًا في المستودع) — راجع
   > [`known-limitations.md`](known-limitations.md).
 
+## تصدير Excel لبيانات المشاركين
+
+- **View:** `ParticipantsDataExcelExportView`؛ المسار
+  `participants:participants_data_excel` (`/participants/data/export-excel/`).
+  زر «تصدير Excel» بجانب PDF، بألوان الجدول نفسها وأزرار ملتفة بارتفاع لمس44px.
+- يرث حارس PDF وباني المشاركين فقط، ويستبدل الإصدار؛ لا تغيير في توليد PDF
+  أو فلاتره. يُفحص `can_prepare_reports` ثم `current_report_access` الحالي قبل
+  بيانات المشاركين واستيراد محول التصدير. الاطلاع وحده لا يظهر أزرار الملفات
+  ويُرفض التصدير المباشر. الاستجابات خاصة `private, no-store` حتى المنع والفشل.
+- مشرف البيئة يشمل **كل إسناداته الحالية** ويتجاهل `group` المرسل كما يفعل PDF؛
+  العام والنظام والمحدود الممنوحان الاطلاع والإعداد يعملون عبر جميع البيئات مع
+  فلتر أسماء `group` المكرر. الحالة النشطة افتراضية؛ الأرشيف/الكل للعام والنظام
+  فقط، وتُستبعد ملفات غير دور المشارك. الفرز من `roster_ordering` بالمفاتيح
+  الثمانية المسموحة والاتجاهين وتسلسل الاسم ثم المعرّف عند التعادل؛ الافتراضي
+  الأميال تنازليًا. البحث النصي محلي ولا يُرسل في الرابط أو يقيّد التصدير.
+- الأعمدة بالترتيب: #، الاسم، الهوية، البيئة، المرحلة، الأميال، النقاط، النقاط
+  الشرائية، أيام حضور الحلقة، مرات حضور اللقاء، جوال المشارك، جوال الولي، حالة
+  الحساب (النشط/المؤرشف). العدادان `Count(distinct=True)`؛ لا أدوات إدارة أو
+  ملاحظات لقاء أو حقول خاصة إضافية. الهوية والجوال نصوص تحفظ الأصفار، والأرصدة
+  والعدادات والترقيم أعداد أصلية؛ لا صيغ أو روابط خارجية من نصوص المستخدم.
+- `participants/participant_exports.py` محول صغير إلى `export_reports_xlsx`
+  الموجود: ملخص وورقة بيانات، RTL فاتح وهوية رحّال، فلاتر وتثبيت ورؤوس ووقت
+  إصدار الرياض. الملف كامل في الذاكرة واسمه `participants_report.xlsx`؛ لا
+  WeasyPrint أو حفظ دائم أو تغيير في الحسابات/الأرصدة. النتيجة الفارغة ملف
+  سليم برؤوس ورسالة؛ تعذر الاستيراد أو الحفظ يعيد503 عربيًا بلا مرفق جزئي أو
+  تسجيل نص استثناء خاص. `POST` مرفوض405 للمخول.
+- الرابطان يستخدمان تنزيلًا أصليًا دون تحويل صفحة الجدول، وعاملPWA يستثني مسار
+  Excel الدقيق دون تخزينه أو استبدال فشله بصفحة انقطاع؛ [تفاصيلPWA](pwa.md).
+- التحقق المحلي: `participants.test_participants_excel_export` يقرأxlsx الحقيقي
+  بـopenpyxl وZIP/XML، و`scripts/test_participants_excel_ui.js` حارسNodeVM
+  للتفاعل والتصديرين دون متصفح. لا يشكل هذا التوثيق إثبات نشر أو قبول نهائي.
+
 ## تقرير الطلاب وملف الطالب التفصيلي
 
 - **التقرير:** `StudentReportView` (`participants:student_report`،
@@ -650,6 +682,7 @@
 | `points-ledger/` **(جديد)** | `participants:points_ledger` |
 | `data/` | `participants:participants_data` |
 | `data/export-pdf/` | `participants:participants_data_pdf` |
+| `data/export-excel/` | `participants:participants_data_excel` |
 | `supervisors/` | `participants:supervisor_list` |
 | `supervisors/add/` | `participants:supervisor_add` |
 | `supervisors/<int:pk>/` | `participants:supervisor_edit` |

@@ -75,6 +75,7 @@
 | `PointsLedgerView` **(جديد)** | `points_ledger` | `role in (GROUP_SUPERVISOR, GENERAL_SUPERVISOR, SUPERADMIN)` |
 | `ParticipantsDataView` | `participants_data` | `role in (GROUP_SUPERVISOR, GENERAL_SUPERVISOR, SUPERADMIN)` |
 | `ParticipantsDataPDFExportView` | `participants_data_pdf` | `role in (GROUP_SUPERVISOR, GENERAL_SUPERVISOR, SUPERADMIN)` |
+| `ParticipantsDataExcelExportView` | `participants_data_excel` | `can_prepare_reports` الحالي مع الاطلاع والنشاط؛ يرث نطاقPDF: جميع إسنادات البيئة الحالية، وكل البيئات للعام/النظام أو المحدود الممنوح صراحةً، وحالة الأرشيف للعام/النظام فقط. لا يكفي إذن الاطلاع وحده |
 | `ParticipantEditView` | `participant_edit` | `can_edit_students` فعلي وفق النطاق؛ الهدف مشارك عادي فقط، بلا كلمة مرور أو أرصدة أو دور |
 | `ParticipantDeleteView` | `participant_delete` | `can_deactivate_students` فعلي وفق النطاق؛ تأكيد `GET` ثم `POST confirm=yes` فقط، والهدف حساب مشارك نشط عادي |
 | `ParticipantRestoreView` | `participant_restore` | `role in (GENERAL_SUPERVISOR, SUPERADMIN)`؛ تأكيد `GET` ثم `POST confirm=yes` فقط، والهدف حساب مشارك معطّل غير ذي امتيازات |

@@ -186,6 +186,8 @@ async function test(name, callback) {
       request('/static/example.html'), request('/media/private.pdf'),
       request('/participants/reports/export/?format=xlsx'),
       request('/participants/data/export-pdf/'),
+      request('/participants/data/export-excel/'),
+      request('/participants/data/export-excel/?group=synthetic&status=all&sort_by=points&sort_dir=desc'),
       request('/participants/trip-consents/1/pdf/'),
       request('/participants/trip-consents/12345/pdf/?download=1'),
       request('/participants/trip-consents/99/pdf/', {destination: '', mode: 'same-origin'}),
@@ -205,6 +207,21 @@ async function test(name, callback) {
                        '/participants/trip-consents/12/pdf', '/participants/trip-consents/12/',
                        '/participants/trip-consents/12/pdf-export/']) {
       const real = response('real non-PDF page', {marker: null});
+      const f = setup({network: async () => real});
+      const original = request(url);
+      const result = f.dispatch(original);
+      assert.equal(result.called, true, url);
+      assert.strictEqual(await result.pending, real);
+      assert.strictEqual(f.operations.fetch[0][0], original);
+      assert.deepEqual(f.operations.put, []);
+      assert.deepEqual(f.operations.open, []);
+    }
+  });
+
+  await test('Excel exclusion is exact; adjacent/lookalike paths remain network-only navigation', async () => {
+    for (const url of ['/participants/data/export-excel', '/participants/data/export-excel/extra/',
+                       '/participants/data/export-excel-other/', '/participants/data/']) {
+      const real = response('ordinary page', {marker: null});
       const f = setup({network: async () => real});
       const original = request(url);
       const result = f.dispatch(original);

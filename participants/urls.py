@@ -71,6 +71,7 @@ urlpatterns = [
     path("supervisors/<int:pk>/student-reports/", SupervisorStudentReportsView.as_view(), name="supervisor_student_reports"),
     path("limited-supervisor/dashboard/", LimitedSupervisorDashboardView.as_view(), name="limited_supervisor_dashboard"),
     path("data/export-pdf/", views.ParticipantsDataPDFExportView.as_view(), name="participants_data_pdf"),
+    path("data/export-excel/", views.ParticipantsDataExcelExportView.as_view(), name="participants_data_excel"),
     path("tasks/review/", views.WeeklyTaskReviewView.as_view(), name="weekly_task_review"),
     path("tasks/review-permissions/", TaskReviewPermissionsView.as_view(), name="task_review_permissions"),
     path("tasks/archive/", views.TasksArchiveView.as_view(), name="tasks_archive"),

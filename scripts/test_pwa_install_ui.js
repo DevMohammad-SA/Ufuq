@@ -187,7 +187,7 @@ function outsideBlocks(templateText, target) {
       assert.ok(base.indexOf('pwa/_head.html') < base.indexOf('</head>'));
       const scriptTag = base.match(/<script\b[^>]*pwa-install\.js[^>]*>/)?.[0] || '';
       assert.match(scriptTag, /\bdefer\b/);
-      assert.match(scriptTag, /src="{% static 'js\/pwa-install.js' %}\?v=20261116-consent1"/);
+      assert.match(scriptTag, /src="{% static 'js\/pwa-install.js' %}\?v=20261208-excel1"/);
       assert.equal(outsideBlocks(base, 'pwa/_install.html'), true);
       assert.equal(outsideBlocks(base, 'pwa-install.js'), true);
       const prefix = base.slice(0, base.indexOf('pwa/_install.html'));
@@ -212,7 +212,7 @@ function outsideBlocks(templateText, target) {
     const f = setup(); await settle();
     assert.equal(f.button.hidden, false); assert.equal(f.summary.textContent, 'طريقة التثبيت');
     assert.equal(f.help.open, false); assert.equal(f.status.hidden, true);
-    assert.deepEqual(f.registrations, [{url: '/service-worker.js?v=20261116-consent1', settings: {scope: '/', updateViaCache: 'none'}}]);
+    assert.deepEqual(f.registrations, [{url: '/service-worker.js?v=20261208-excel1', settings: {scope: '/', updateViaCache: 'none'}}]);
     assert.deepEqual(f.queries, ['(display-mode: standalone)']);
     assert.equal(f.window.listeners.beforeinstallprompt.length, 1);
     f.runScript(); f.ready(); f.ready();

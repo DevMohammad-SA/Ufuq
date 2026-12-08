@@ -2297,7 +2297,12 @@ class ParticipantsDataPDFExportView(PrivateReportResponseMixin, LoginRequiredMix
                 queryset = queryset.filter(group__name__in=selected_group_names)
 
         from .participant_lifecycle import filter_participant_status
-        queryset = filter_participant_status(queryset.filter(user__role=Role.PARTICIPANT), request)
+        # Use the SAME fresh role as report authorization, not request.user's
+        # potentially stale account-manager role after a concurrent demotion.
+        queryset = filter_participant_status(
+            queryset.filter(user__role=Role.PARTICIPANT), request,
+            allow_archived=access["role"] in (Role.GENERAL_SUPERVISOR, Role.SUPERADMIN),
+        )
         from .roster_ordering import annotate_roster_attendance
         return annotate_roster_attendance(
             queryset.select_related("user", "group"),
@@ -2333,6 +2338,33 @@ class ParticipantsDataPDFExportView(PrivateReportResponseMixin, LoginRequiredMix
         response["Content-Disposition"] = (
             'attachment; filename="participants_report.pdf"'
         )
+        return response
+
+
+class ParticipantsDataExcelExportView(ParticipantsDataPDFExportView):
+    """Reuse PDF's fresh permission/scope contract, never its PDF renderer."""
+
+    def get(self, request, *args, **kwargs):
+        # Recheck before evaluating participant data or importing the renderer.
+        queryset = self._get_participants(request)
+        try:
+            from zoneinfo import ZoneInfo
+            from .roster_ordering import order_roster_for_export
+            from .participant_exports import export_participants_xlsx
+            participants = order_roster_for_export(queryset, request.GET)
+            body = export_participants_xlsx(
+                participants, timezone.now().astimezone(ZoneInfo("Asia/Riyadh")),
+            )
+        except Exception:
+            # Never attach a partial workbook or log private cell/exception text.
+            return HttpResponse(
+                "تعذر تصدير بيانات المشاركين إلى Excel الآن. يرجى المحاولة لاحقًا.",
+                status=503, content_type="text/plain; charset=utf-8",
+            )
+        response = HttpResponse(
+            body, content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        )
+        response["Content-Disposition"] = 'attachment; filename="participants_report.xlsx"'
         return response
 
 

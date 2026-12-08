@@ -111,6 +111,9 @@ Every item below maps to a real view and URL — see
   transaction; past reset events are browsable.
 - **Participant roster**: a filterable/sortable data table, plus a **PDF
   export** on the official letterhead (WeasyPrint, embedded Tajawal font).
+  An adjacent **Excel export** downloads a formatted Arabic RTL workbook with
+  identifiers/phones as text, numeric balances/counts, and the same current
+  report-preparation permission, environment/status scope and selected sort.
 - **Detailed student report and private student file**: supervisor-only,
   read-only, date-filtered aggregates and independently paginated histories,
   scoped to every environment assigned to a group supervisor. They do not
@@ -221,6 +224,13 @@ commands above to obtain a result for the revision being tested.
 > of the site is unaffected). `static/images/letterhead.png` (the official
 > letterhead used as the PDF's page background) is present in the repo. See
 > [`docs/known-limitations.md`](docs/known-limitations.md).
+
+The roster's Excel endpoint is `/participants/data/export-excel/`
+(`participants:participants_data_excel`). It reuses the existing safe openpyxl
+renderer, with no WeasyPrint dependency, persistent file or balance changes.
+Search remains client-side; it is not submitted in either export URL. A failed
+Excel render returns a private Arabic 503 response without an attachment. See
+[the feature contract](docs/features.md#تصدير-excel-لبيانات-المشاركين).
 
 ## Deployment
 

@@ -255,6 +255,7 @@ class AuthenticatedPWAResourceTests(TestCase):
             reverse("participants:student_report"), reverse("participants:report_center"),
             reverse("participants:report_center_export"),
             reverse("participants:participants_data_pdf"),
+            reverse("participants:participants_data_excel"),
         ]
         for url in protected_paths:
             for method in ("get", "head", "post"):

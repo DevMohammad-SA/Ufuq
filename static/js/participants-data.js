@@ -5,7 +5,10 @@
   var tbody = document.getElementById("roster-body");
   var table = document.getElementById("roster-table");
   var empty = document.getElementById("roster-empty");
-  var exportBtn = document.getElementById("export-pdf-btn");
+  var exportButtons = [
+    document.getElementById("export-pdf-btn"),
+    document.getElementById("export-excel-btn")
+  ];
   var groupCheckboxes = document.querySelectorAll(".group-filter-checkbox");
   var selectAllBtn = document.getElementById("group-filter-all");
   var selectNoneBtn = document.getElementById("group-filter-none");
@@ -125,9 +128,9 @@
     });
   }
 
-  if (exportBtn) {
-    exportBtn.addEventListener("click", function (event) {
-      event.preventDefault();
+  exportButtons.forEach(function (exportBtn) {
+    if (!exportBtn) return;
+    exportBtn.addEventListener("click", function () {
       var url = new URL(exportBtn.getAttribute("href"), window.location.href);
       url.searchParams.delete("group");
       getSelectedGroups().forEach(function (group) {
@@ -140,8 +143,9 @@
         url.searchParams.set("sort_dir", currentSort.dir);
       }
       // Search remains client-only; export does not submit student identifiers.
-      window.location.href = url.toString();
+      // Keep the native download link: the roster page remains open.
+      exportBtn.setAttribute("href", url.toString());
     });
-  }
+  });
   renumberRows();
 })();

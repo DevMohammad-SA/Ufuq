@@ -79,6 +79,7 @@ self.addEventListener('fetch', event => {
       url.pathname.startsWith('/static/') ||
       url.pathname === '/participants/reports/export/' ||
       url.pathname === '/participants/data/export-pdf/' ||
+      url.pathname === '/participants/data/export-excel/' ||
       /^\/participants\/trip-consents\/\d+\/pdf\/$/.test(url.pathname)) return;
 
   event.respondWith((async () => {

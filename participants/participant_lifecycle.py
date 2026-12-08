@@ -30,7 +30,7 @@ from .student_management import (
 PARTICIPANT_STATUS_VALUES = ("active", "inactive", "all")
 
 
-def participant_status(request):
+def participant_status(request, *, allow_archived=None):
     """Return the safe roster status selected by an account manager.
 
     Environment supervisors always receive the active roster, even when they
@@ -40,12 +40,14 @@ def participant_status(request):
     status = request.GET.get("status", "active")
     if status not in PARTICIPANT_STATUS_VALUES:
         return "active"
-    return status if can_manage_accounts(request.user) else "active"
+    if allow_archived is None:
+        allow_archived = can_manage_accounts(request.user)
+    return status if allow_archived else "active"
 
 
-def filter_participant_status(queryset, request):
+def filter_participant_status(queryset, request, *, allow_archived=None):
     """Apply the request's safe status selection to a Participant queryset."""
-    status = participant_status(request)
+    status = participant_status(request, allow_archived=allow_archived)
     if status == "all":
         return queryset
     return queryset.filter(user__is_active=status == "active")
