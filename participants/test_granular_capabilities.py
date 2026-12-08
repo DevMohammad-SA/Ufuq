@@ -39,14 +39,16 @@ class GranularCapabilityTests(EliteTripFixtureMixin, TestCase):
 
     def test_legacy_none_preserves_all_grants_and_false_denies_each(self):
         self.set_flags(manage_store=True, follow_tasks=True, manage_students=True)
-        for field in caps.GRANULAR_FIELDS:
+        legacy_details = caps.STORE_FIELDS + caps.TASK_FIELDS + caps.STUDENT_FIELDS
+        for field in legacy_details:
             self.assertTrue(caps.can_capability(self.limited, field), field)
-        for field in caps.GRANULAR_FIELDS:
+        for field in legacy_details:
             self.set_flags(**{field: False})
             self.assertFalse(caps.can_capability(self.limited, field), field)
             self.set_flags(**{field: None})
         self.capability.refresh_from_db()
-        self.assertTrue(all(getattr(self.capability, f) is None for f in caps.GRANULAR_FIELDS))
+        self.assertTrue(all(getattr(self.capability, f) is None for f in legacy_details))
+        self.assertFalse(self.capability.manage_support_tickets)
 
     def test_action_prerequisites_enforced_for_raw_inconsistent_rows(self):
         self.set_flags(complete_store_orders=True, refund_store_orders=True, accept_task_submissions=True, reject_task_submissions=True)
@@ -57,7 +59,7 @@ class GranularCapabilityTests(EliteTripFixtureMixin, TestCase):
             self.assertTrue(caps.can_capability(self.limited, field))
 
     def test_form_requires_marker_strict_values_and_prerequisites(self):
-        self.assertEqual(set(SupervisorCapabilitiesForm().fields), {*caps.GRANULAR_FIELDS, "confirm", "granular_permissions_present"})
+        self.assertEqual(set(SupervisorCapabilitiesForm().fields), {*caps.GRANULAR_FIELDS, "confirm", "granular_permissions_present", "support_permissions_present"})
         self.assertFalse(SupervisorCapabilitiesForm({"confirm": "yes", "manage_store": "yes"}).is_valid())
         for field in caps.GRANULAR_FIELDS:
             for value in ("on", "true", ["yes", "yes"]):
@@ -177,7 +179,9 @@ class GranularCapabilityTests(EliteTripFixtureMixin, TestCase):
 
     def test_general_system_group_defaults_unchanged(self):
         for actor in (self.general, self.system):
-            self.assertTrue(all(caps.can_capability(actor, field) for field in caps.GRANULAR_FIELDS))
+            self.assertTrue(all(caps.can_capability(actor, field) for field in caps.STORE_FIELDS + caps.TASK_FIELDS + caps.STUDENT_FIELDS))
+        self.assertTrue(caps.can_manage_support_tickets(self.general))
+        self.assertFalse(caps.can_manage_support_tickets(self.system))
         self.assertTrue(caps.can_view_store_orders(self.group_supervisor))
         self.assertTrue(caps.can_view_task_submissions(self.group_supervisor))
         self.assertFalse(caps.can_complete_store_orders(self.group_supervisor))

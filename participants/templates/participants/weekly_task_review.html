@@ -292,8 +292,8 @@ th.sortable:not(.sort-asc):not(.sort-desc) .sort-arrow:after{content:"▲▼"}
     <p class="page-sub">متابعة وتصحيح تسليمات المشاركين في جميع البيئات، بما فيها المهام السابقة.</p>
     <section class="card">
       <h2>المعاينة والقبول والرفض</h2>
-      <p>فعّل «متميز» إن أردت ثم اضغط «قبول»، أو ارفض التسليم مع السبب. لا تشمل متابعة المهام إدارة المهام أو الإعادة للطالب أو فتح تفاصيل الطالب.</p>
-      {% if can_revise_grades %}<p>إذن تعديل التقييم مفعّل: يمكنك تعديل تقييم سابق، وإضافة التميز أو إزالته من التسليم المقبول.</p>
+      <p>فعّل «متميز» إن أردت ثم اضغط «قبول»، أو ارفض التسليم مع السبب. لا تشمل متابعة المهام إدارة المهام أو الإعادة الأولية للطالب أو فتح تفاصيل الطالب.</p>
+      {% if can_revise_grades %}<p>إذن تعديل التقييم مفعّل: يمكنك تعديل تقييم سابق، بما فيه الإعادة للتعديل للمهمة النشطة ضمن الموعد بملاحظة اختيارية، وإضافة التميز أو إزالته من التسليم المقبول.</p>
       {% else %}<p>تعديل تقييم سابق وإضافة التميز لاحقًا يحتاجان إذنًا مستقلًا من المشرف العام.</p>{% endif %}
     </section>
   {% else %}
@@ -565,7 +565,7 @@ th.sortable:not(.sort-asc):not(.sort-desc) .sort-arrow:after{content:"▲▼"}
 	                            {% csrf_token %}
 	                            <input type="hidden" name="action" value="return_for_revision">
 	                            <input type="hidden" name="submission_id" value="{{ submission.id }}">
-	                            <textarea name="revision_note" class="return-note-input" rows="2" maxlength="2000" required aria-label="ملاحظة التعديل" placeholder="ملاحظة التعديل (مطلوبة)"></textarea>
+	                            <textarea name="revision_note" class="return-note-input" rows="2" maxlength="2000" aria-label="ملاحظة التعديل (اختيارية)" placeholder="ملاحظة التعديل (اختيارية)"></textarea>
 	                            <button type="submit" class="btn btn-return btn-sm">إعادة للتعديل</button>
 	                          </form>
 	                        {% else %}
@@ -617,11 +617,13 @@ th.sortable:not(.sort-asc):not(.sort-desc) .sort-arrow:after{content:"▲▼"}
                             <div class="field">
                               <label for="grade-choice-{{ submission.id }}">التقييم الجديد</label>
                               <select id="grade-choice-{{ submission.id }}" name="grade" required>
-                                <option value=""{% if submission.status != "accepted" and submission.status != "rejected" %} selected{% endif %} disabled>اختر التقييم الجديد</option>
+                                <option value=""{% if submission.status != "accepted" and submission.status != "rejected" %}{% if submission.status != "returned" or not entry.task.is_active or entry.task.is_past_due %} selected{% endif %}{% endif %} disabled>اختر التقييم الجديد</option>
                                 <option value="featured"{% if submission.status == "accepted" and submission.is_featured %} selected{% endif %}>متميز — 12 نقطة</option>
                                 <option value="accepted"{% if submission.status == "accepted" and not submission.is_featured %} selected{% endif %}>قبول — 10 نقاط</option>
                                 <option value="rejected"{% if submission.status == "rejected" %} selected{% endif %}>رفض — دون نقاط</option>
+                                <option value="returned"{% if entry.task.is_active and not entry.task.is_past_due %}{% if submission.status == "returned" %} selected{% endif %}{% else %} disabled{% endif %}>الإعادة للتعديل — دون نقاط</option>
                               </select>
+                              {% if not entry.task.is_active or entry.task.is_past_due %}<p class="hint">{% if entry.task.is_past_due %}الإعادة غير متاحة بعد انتهاء موعد التسليم.{% else %}الإعادة غير متاحة ما دامت المهمة غير نشطة.{% endif %}</p>{% endif %}
                             </div>
                             {% if submission.award_value is None and submission.points_awarded is not False %}
                               <div class="field">
@@ -635,14 +637,14 @@ th.sortable:not(.sort-asc):not(.sort-desc) .sort-arrow:after{content:"▲▼"}
                               </div>
                             {% endif %}
                             <div class="field">
-                              <label for="grade-reason-{{ submission.id }}">سبب تعديل التقييم (مطلوب)</label>
-                              <textarea id="grade-reason-{{ submission.id }}" name="reason" rows="2" maxlength="2000" required></textarea>
+                              <label for="grade-reason-{{ submission.id }}" data-grade-reason-label>{% if submission.status == "returned" %}ملاحظة الإعادة للطالب (اختيارية){% else %}سبب تعديل التقييم (مطلوب إلا عند الإعادة للتعديل){% endif %}</label>
+                              <textarea id="grade-reason-{{ submission.id }}" name="reason" rows="2" maxlength="2000">{% if submission.status == "returned" %}{{ submission.revision_note }}{% endif %}</textarea>
                             </div>
                             <div class="field">
                               <label for="grade-rejection-reason-{{ submission.id }}">سبب الرفض للطالب (اختياري)</label>
                               <textarea id="grade-rejection-reason-{{ submission.id }}" name="rejection_reason" rows="2" maxlength="2000">{{ submission.rejection_reason }}</textarea>
                             </div>
-                            <p class="rejection-note">يُحفظ فرق المنحة فقط، مع سبب التعديل وعمل الطالب؛ لا حاجة لإلغاء التقييم أولًا.</p>
+                            <p class="rejection-note">يُحفظ فرق المنحة فقط مع عمل الطالب؛ سبب التعديل مطلوب إلا عند الإعادة للتعديل، وملاحظتها إن كُتبت تظهر للطالب. لا تمدد الإعادة الموعد ولا تفعّل مهمة موقوفة.</p>
                             <button type="submit" class="btn btn-revise-grade btn-sm">حفظ التقييم</button>
                           </form>
                         </details>
@@ -752,7 +754,7 @@ th.sortable:not(.sort-asc):not(.sort-desc) .sort-arrow:after{content:"▲▼"}
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16"><path d="M6 6l12 12"/><path d="M18 6L6 18"/></svg>
       </button>
     </header>
-    <p id="preview-help">{% if can_review_submissions %}للتسليم المعلّق: فعّل «متميز» إن أردت ثم اضغط «قبول»، أو اختر «رفض». {% if can_return_submissions %}الإعادة للطالب متاحة مع ملاحظة للمهمة النشطة ضمن الموعد. {% endif %}{% else %}المعاينة لا تمنح إذن التصحيح. {% endif %}{% if can_revise_grades %}للتقييم السابق: افتح «تعديل التقييم» واكتب السبب ثم احفظ. وللمقبول يمكنك إضافة التميز أو إزالته مباشرة؛ يُحفظ فرق المنحة فقط.{% else %}تعديل تقييم سابق وإضافة التميز لاحقًا يحتاجان إذنًا مستقلًا.{% endif %}</p>
+    <p id="preview-help">{% if can_review_submissions %}للتسليم المعلّق: فعّل «متميز» إن أردت ثم اضغط «قبول»، أو اختر «رفض». {% if can_return_submissions %}الإعادة للطالب متاحة بملاحظة اختيارية للمهمة النشطة ضمن الموعد. {% endif %}{% else %}المعاينة لا تمنح إذن التصحيح. {% endif %}{% if can_revise_grades %}للتقييم السابق: افتح «تعديل التقييم» واختر القرار ثم احفظ؛ السبب مطلوب إلا عند الإعادة للتعديل، وملاحظتها إن كُتبت تظهر للطالب. الإعادة للمهمة النشطة ضمن الموعد فقط. وللمقبول يمكنك إضافة التميز أو إزالته مباشرة؛ يُحفظ فرق المنحة فقط.{% else %}تعديل تقييم سابق وإضافة التميز لاحقًا يحتاجان إذنًا مستقلًا.{% endif %}</p>
     <p id="preview-status" role="status" aria-live="polite"></p>
     <div class="task-preview-layout">
       <div id="modal-content"></div>
@@ -762,5 +764,5 @@ th.sortable:not(.sort-asc):not(.sort-desc) .sort-arrow:after{content:"▲▼"}
 {% endblock %}
 
 {% block scripts %}
-<script src="{% static 'js/task-review-preview.js' %}?v=20261124-grade1" defer></script>
+<script src="{% static 'js/task-review-preview.js' %}?v=20261208-return1" defer></script>
 {% endblock %}

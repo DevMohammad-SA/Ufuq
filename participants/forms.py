@@ -222,9 +222,8 @@ class TaskReturnForRevisionForm(forms.Form):
     revision_note = forms.CharField(
         label="ملاحظة التعديل",
         max_length=2000,
-        required=True,
+        required=False,
         strip=True,
-        error_messages={"required": "اكتب ملاحظة توضّح المطلوب تعديله."},
     )
 
 

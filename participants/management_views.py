@@ -481,6 +481,7 @@ class SupervisorCapabilitiesView(AccountManagementView):
         capability = SupervisorCapability.objects.filter(supervisor=supervisor).first()
         initial = {name: capability_value(capability, name) for name in GRANULAR_FIELDS}
         initial["granular_permissions_present"] = "yes"
+        initial["support_permissions_present"] = "yes"
         return self.show(SupervisorCapabilitiesForm(initial=initial), supervisor)
 
     def post(self, request, pk):
@@ -500,7 +501,7 @@ class SupervisorCapabilitiesView(AccountManagementView):
             get_object_or_404(capability_supervisors(), pk=supervisor.pk)
             if actor.pk == supervisor.pk:
                 raise PermissionDenied
-            details = {name: form.cleaned_data[name] for name in GRANULAR_FIELDS}
+            details = {name: form.cleaned_data[name] for name in GRANULAR_FIELDS if name in form.cleaned_data}
             if not supervisor.is_active and any(details.values()):
                 form.add_error(None, "لا يمكن منح صلاحيات لحساب معطل؛ يمكن سحب الصلاحيات فقط")
                 return self.show(form, supervisor, status=400)

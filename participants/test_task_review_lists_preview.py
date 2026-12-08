@@ -360,7 +360,7 @@ class TaskReviewListsPreviewTests(TestCase):
         self.assertIn('value="revise_grade"', template)
         self.assertIn('value="set_featured"', template)
         response = self.page()
-        self.assertContains(response, '/static/js/task-review-preview.js?v=20261124-grade1')
+        self.assertContains(response, '/static/js/task-review-preview.js?v=20261208-return1')
         self.assertContains(response, '/static/css/task-review-preview.css?v=20261124-grade1')
         self.assertIn("modal.showModal()", javascript)
         self.assertIn("modal.addEventListener('cancel'", javascript)

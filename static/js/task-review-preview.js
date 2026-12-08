@@ -18,18 +18,35 @@
     var historical = form.querySelector('[name="previous_award"]');
     var grade = form.querySelector('[name="grade"]');
     if (!award && historical) award = historical.value;
-    var newAward = grade && {featured: 12, accepted: 10, rejected: 0}[grade.value];
+    var newAward = grade && {featured: 12, accepted: 10, rejected: 0, returned: 0}[grade.value];
     var note = 'يُطبّق فرق المنحة فقط على الأرصدة الحالية وفق قواعدها.';
     if (['0', '10', '12'].indexOf(award) !== -1 && typeof newAward === 'number') {
       var delta = newAward - Number(award);
       note = 'المنحة: ' + award + ' ← ' + newAward + ' نقطة؛ الفرق: ' +
         (delta > 0 ? '+' : '') + delta + ' نقطة على الأرصدة الحالية وفق قواعدها.';
     }
-    return window.confirm('هل تؤكد تعديل التقييم مباشرة؟ ' + note + ' يبقى عمل الطالب محفوظًا ويُسجّل سبب التعديل.');
+    var context = grade && grade.value === 'returned'
+      ? ' ملاحظة الإعادة اختيارية وتظهر للطالب إن كُتبت؛ لا تمدد الإعادة الموعد ولا تفعّل المهمة.'
+      : ' يُسجّل سبب التعديل.';
+    return window.confirm('هل تؤكد تعديل التقييم مباشرة؟ ' + note + ' يبقى عمل الطالب محفوظًا.' + context);
+  }
+
+  function syncGradeReason(form) {
+    if (!form.classList.contains('grade-revision-form')) return;
+    var grade = form.querySelector('[name="grade"]');
+    var reason = form.querySelector('[name="reason"]');
+    var label = form.querySelector('[data-grade-reason-label]');
+    var returned = grade && grade.value === 'returned';
+    if (reason) reason.required = !returned;
+    if (label) label.textContent = returned
+      ? 'ملاحظة الإعادة للطالب (اختيارية)' : 'سبب تعديل التقييم (مطلوب)';
   }
 
   function bindReviewForm(form, inPreview) {
     var inFlight = false;
+    syncGradeReason(form);
+    var grade = form.querySelector('[name="grade"]');
+    if (grade) grade.addEventListener('change', function () { syncGradeReason(form); });
     form.addEventListener('submit', function (event) {
       if (event.defaultPrevented) return;
       if (inFlight) {
@@ -38,6 +55,7 @@
       }
       // Native clicks/requestSubmit validate first; also guard a synthetic
       // submit event before showing confirmation, locking or sending status.
+      syncGradeReason(form);
       if (!form.checkValidity()) {
         event.preventDefault();
         form.reportValidity();

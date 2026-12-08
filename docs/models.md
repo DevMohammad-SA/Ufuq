@@ -460,3 +460,7 @@ tripFKPROTECTباسمaudit_events،actorFKUserSET_NULL،eventCharField30،dataJS
 ### SupervisorTaskGradePermission — 24 نوفمبر2026
 
 هجرة0030: supervisor OneToOne/CASCADE بrelated_name=task_grade_permission، enabled Boolean/defaultFalse، granted_by FK/SET_NULL nullable بrelated_name=+، وupdated_at auto_now. غياب السجل يرث العام فقط، وFalse منع صريح دائم. البيئة/المحدود يحتاجان True وإذن التصحيح القائم. لا RunPython أو إعادة احتساب أو تسجيل تحرير في الأدمن؛ صفحة صلاحيات رحّال تحرس المنح والسحب ودورة الحياة. انظر [العقد](task-grade-edits.md).
+
+## منحة متابعة الدعم — 8 ديسمبر2026
+
+`SupervisorCapability.manage_support_tickets` هو `BooleanField(default=False)` بوسم«متابعة الدعم الفني»، تضيفه0032 فقط بلاRunPython. لا يرثmanage_store/follow_tasks/manage_students أوالحقولnullable العشرة، ولا ينشئ منحًا أويسجل تغييرهويةأورصيدأومحادثة. للمحدود الممنوح كل التذاكر والردود والحالات والصور؛العاموالبيئةباقيانوفقنطاقهما،والنظاملايرثه. يدخلالحقلضمنالسحبالمؤكدوالتدقيقعندتغييردور/نشاطالحساب،والسياقالمجمعفيcapabilities. سياسةالتقييموجدولTaskGradeRevisionلايتغيرانبنيويًا؛تدعمخدمةالتعديلالنهائيحالةreturnedالقائمةومنحة0وفرقهاالمؤكدوملاحظةاختيارية،دونهجرةإضافيةللتقييم.

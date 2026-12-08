@@ -10,7 +10,8 @@ from .models import SupervisorCapability, SupervisorReportPermission, Supervisor
 STORE_FIELDS = ("view_store_orders", "manage_store_products", "complete_store_orders", "refund_store_orders")
 TASK_FIELDS = ("view_task_submissions", "accept_task_submissions", "reject_task_submissions")
 STUDENT_FIELDS = ("add_students", "edit_students", "deactivate_students")
-GRANULAR_FIELDS = STORE_FIELDS + TASK_FIELDS + STUDENT_FIELDS
+SUPPORT_FIELDS = ("manage_support_tickets",)
+GRANULAR_FIELDS = STORE_FIELDS + TASK_FIELDS + STUDENT_FIELDS + SUPPORT_FIELDS
 LEGACY_FIELDS = ("manage_store", "follow_tasks", "manage_students")
 CAPABILITY_LABELS = {
     name: SupervisorCapability._meta.get_field(name).verbose_name for name in GRANULAR_FIELDS
@@ -26,12 +27,16 @@ def capability_value(capability, name):
     if capability is None:
         return False
     value = getattr(capability, name)
+    if name in SUPPORT_FIELDS:
+        return bool(value)
     legacy = "manage_store" if name in STORE_FIELDS else "follow_tasks" if name in TASK_FIELDS else "manage_students"
     return bool(getattr(capability, legacy) if value is None else value)
 
 
 def capability_q(name):
     """SQL equivalent of nullable override inheritance (also handles missing rows)."""
+    if name in SUPPORT_FIELDS:
+        return Q(**{"limited_capabilities__" + name: True})
     legacy = "manage_store" if name in STORE_FIELDS else "follow_tasks" if name in TASK_FIELDS else "manage_students"
     prefix = "limited_capabilities__"
     return Q(**{prefix + name: True}) | Q(**{prefix + name + "__isnull": True, prefix + legacy: True})
@@ -47,6 +52,11 @@ def _action_q(name):
 
 
 def _action_users(name):
+    if name in SUPPORT_FIELDS:
+        return User.objects.filter(is_active=True).filter(
+            Q(role__in=(Role.GENERAL_SUPERVISOR, Role.GROUP_SUPERVISOR))
+            | Q(role=Role.LIMITED_SUPERVISOR) & capability_q(name)
+        )
     inherited = Q(role__in=(Role.GENERAL_SUPERVISOR, Role.SUPERADMIN))
     delegated = Q(role=Role.LIMITED_SUPERVISOR) & _action_q(name)
     if name in STUDENT_FIELDS:
@@ -77,7 +87,11 @@ def granular_permissions(user):
         return permissions
     role = row["role"]
     for name in GRANULAR_FIELDS:
-        if role in (Role.GENERAL_SUPERVISOR, Role.SUPERADMIN):
+        if name in SUPPORT_FIELDS:
+            allowed = role in (Role.GENERAL_SUPERVISOR, Role.GROUP_SUPERVISOR) or (
+                role == Role.LIMITED_SUPERVISOR and bool(row["limited_capabilities__" + name])
+            )
+        elif role in (Role.GENERAL_SUPERVISOR, Role.SUPERADMIN):
             allowed = True
         elif role == Role.GROUP_SUPERVISOR and name in ("view_store_orders", "view_task_submissions"):
             allowed = True
@@ -136,6 +150,10 @@ def can_edit_students(user):
 
 def can_deactivate_students(user):
     return can_capability(user, "deactivate_students")
+
+
+def can_manage_support_tickets(user):
+    return can_capability(user, "manage_support_tickets")
 
 
 def can_manage_store(user):

@@ -20,11 +20,13 @@
       {% csrf_token %}
       {{ form.granular_permissions_present }}
       {% if form.granular_permissions_present.errors %}<div class="permission-errors" role="alert">{{ form.granular_permissions_present.errors }}</div>{% endif %}
+      {{ form.support_permissions_present }}
+      {% if form.support_permissions_present.errors %}<div class="permission-errors" role="alert">{{ form.support_permissions_present.errors }}</div>{% endif %}
       <fieldset class="permission-fields">
         <legend>الصلاحيات الممنوحة</legend>
         {% for field in form.visible_fields %}{% if field.name != 'confirm' %}
-          {% if forloop.counter == 1 %}<h3>المتجر</h3>{% elif forloop.counter == 5 %}<h3>متابعة وتصحيح المهام</h3>{% elif forloop.counter == 8 %}<h3>إدارة الطلاب</h3>{% endif %}
-          <div class="permission-option"><label class="permission-check" for="{{ field.id_for_label }}">{{ field }}<span>{{ field.label }}</span></label>{% if field.errors %}<div class="permission-errors" role="alert">{{ field.errors }}</div>{% endif %}</div>
+          {% if forloop.counter == 1 %}<h3>المتجر</h3>{% elif forloop.counter == 5 %}<h3>متابعة وتصحيح المهام</h3>{% elif forloop.counter == 8 %}<h3>إدارة الطلاب</h3>{% elif field.name == 'manage_support_tickets' %}<h3>الدعم الفني</h3>{% endif %}
+          <div class="permission-option"><label class="permission-check" for="{{ field.id_for_label }}">{{ field }}<span>{{ field.label }}</span></label>{% if field.help_text %}<p class="permission-meta">{{ field.help_text }}</p>{% endif %}{% if field.errors %}<div class="permission-errors" role="alert">{{ field.errors }}</div>{% endif %}</div>
         {% endif %}{% endfor %}
       </fieldset>
       <p class="permission-note">إكمال الطلب واسترجاعه يتطلبان الاطلاع على الطلبات. القبول والرفض يتطلبان الاطلاع على التسليمات. إدارة المنتجات وحدها لا تعرض بيانات الطلبات.</p>

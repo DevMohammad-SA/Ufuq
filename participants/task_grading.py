@@ -8,7 +8,7 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
-from .models import Participant, TaskSubmission, TaskGradeRevision, PointsLedgerEntry
+from .models import Participant, TaskSubmission, TaskGradeRevision, PointsLedgerEntry, WeeklyTask
 
 
 MAX_SUBMISSION_ID = 9223372036854775807
@@ -45,11 +45,11 @@ class _ScalarForm(forms.Form):
 
 class GradeRevisionForm(_ScalarForm):
     grade = forms.ChoiceField(
-        choices=[("featured", "متميز"), ("accepted", "قبول"), ("rejected", "رفض")],
+        choices=[("featured", "متميز"), ("accepted", "قبول"), ("rejected", "رفض"), ("returned", "الإعادة للتعديل")],
         label="التقييم الجديد", error_messages={"required": "اختر التقييم الجديد."},
     )
     reason = forms.CharField(
-        max_length=2000, label="سبب التعديل",
+        max_length=2000, required=False, label="سبب التعديل",
         error_messages={"required": "اكتب سبب تعديل التقييم.", "max_length": "سبب التعديل لا يتجاوز 2000 حرف."},
     )
     rejection_reason = forms.CharField(max_length=2000, required=False)
@@ -57,6 +57,13 @@ class GradeRevisionForm(_ScalarForm):
         choices=[("0", "لم تصرف نقاط"), ("10", "صرفت 10 نقاط"), ("12", "صرفت 12 نقطة")],
         required=False,
     )
+
+    def clean(self):
+        cleaned = super().clean()
+        if cleaned.get("grade") in ("featured", "accepted", "rejected") and not cleaned.get("reason"):
+            if "reason" not in self.errors:
+                self.add_error("reason", self.fields["reason"].error_messages["required"])
+        return cleaned
 
 
 class GradeCancellationForm(_ScalarForm):
@@ -207,32 +214,40 @@ def revise_submission_grade(request):
             return False, "هذا التسليم قيد المراجعة؛ استخدم أدوات المراجعة الحالية."
         if submission.reviewed_at != version:
             return False, "عُدّل التقييم بعد فتح الصفحة؛ حدّثها قبل حفظ قرار آخر."
+        grade = form.cleaned_data["grade"]
+        if grade == "returned" and not WeeklyTask.get_active_tasks().filter(pk=submission.task_id).exists():
+            return False, "لا يمكن إعادة المهمة للتعديل بعد انتهاء موعدها أو تعطيلها. استخدم إعادة الفتح عند الحاجة."
         old_award, error = _confirmed_old_award(submission, form.cleaned_data["previous_award"])
         if error:
             return False, error
-        grade = form.cleaned_data["grade"]
-        new_award = {"featured": 12, "accepted": 10, "rejected": 0}[grade]
-        new_status = TaskSubmission.Status.REJECTED if grade == "rejected" else TaskSubmission.Status.ACCEPTED
+        new_award = {"featured": 12, "accepted": 10, "rejected": 0, "returned": 0}[grade]
+        new_status = {
+            "featured": TaskSubmission.Status.ACCEPTED,
+            "accepted": TaskSubmission.Status.ACCEPTED,
+            "rejected": TaskSubmission.Status.REJECTED,
+            "returned": TaskSubmission.Status.REVISION_REQUIRED,
+        }[grade]
         new_featured = grade == "featured"
         rejection_reason = (form.cleaned_data["rejection_reason"] or form.cleaned_data["reason"]) if grade == "rejected" else ""
+        revision_note = form.cleaned_data["reason"] if grade == "returned" else ""
         if (
             submission.status == new_status and submission.is_featured == new_featured
             and submission.award_value == new_award and old_award == new_award
             and submission.points_awarded == (new_award > 0)
-            and submission.rejection_reason == rejection_reason and not submission.revision_note
+            and submission.rejection_reason == rejection_reason and submission.revision_note == revision_note
         ):
             return True, "التقييم محفوظ بالفعل؛ لم تُكرر أي نقاط."
         TaskGradeRevision.objects.create(
             submission=submission, old_status=submission.status, new_status=new_status,
             old_featured=submission.is_featured, new_featured=new_featured,
             old_award=old_award, new_award=new_award,
-            reason=_previous_context(submission, form.cleaned_data["reason"]), revised_by=actor,
+            reason=_previous_context(submission, form.cleaned_data["reason"] or "إعادة للتعديل"), revised_by=actor,
         )
         _apply_award_delta(participant, submission, actor, old_award, new_award, "تعديل تقييم")
         submission.status = new_status
         submission.is_featured = new_featured
         submission.rejection_reason = rejection_reason
-        submission.revision_note = ""
+        submission.revision_note = revision_note
         # An explicit archive-admin reopening grant is separate from RETURNED.
         # Preserve it; final status alone ends the ordinary returned upload path.
         submission.award_value = new_award

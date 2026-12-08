@@ -9,12 +9,13 @@
 <h1 class="page-title">لوحة المشرف بصلاحيات محددة</h1>
 <p class="page-sub">تظهر هنا الخدمات الممنوحة لحسابك فقط. كل صلاحية مستقلة ويحددها المشرف العام.</p>
 {% if messages %}{% for message in messages %}<p class="permission-note" role="status">{{ message }}</p>{% endfor %}{% endif %}
-{% if can_manage_store or can_follow_tasks or can_manage_students or can_view_reports %}
+{% if can_manage_store or can_follow_tasks or can_manage_students or can_view_reports or can_manage_support_tickets %}
 <div class="limited-services">
   {% if can_manage_store %}<section class="card limited-service"><h2>إدارة المتجر</h2><p>{% if can_view_store_orders %}الاطلاع على الطلبات. {% endif %}{% if can_manage_store_products %}إدارة المنتجات. {% endif %}{% if can_complete_store_orders %}إكمال الطلبات. {% endif %}{% if can_refund_store_orders %}استرجاع الطلبات.{% endif %}</p><a class="permission-button" href="{% url 'participants:store_management' %}">فتح إدارة المتجر</a></section>{% endif %}
-  {% if can_follow_tasks %}<section class="card limited-service"><h2>متابعة وتصحيح المهام</h2><p>معاينة التسليمات.{% if can_accept_task_submissions %} قبول التسليم مع خيار التميز.{% endif %}{% if can_reject_task_submissions %} رفض التسليم.{% endif %} لا تشمل إنشاء المهام أو إعادتها أو إعادة فتحها؛ تعديل التقييم له إذن مستقل.</p><a class="permission-button" href="{% url 'participants:weekly_task_review' %}">فتح متابعة وتصحيح المهام</a></section>{% endif %}
+  {% if can_follow_tasks %}<section class="card limited-service"><h2>متابعة وتصحيح المهام</h2><p>معاينة التسليمات.{% if can_accept_task_submissions %} قبول التسليم مع خيار التميز.{% endif %}{% if can_reject_task_submissions %} رفض التسليم.{% endif %} لا تشمل إنشاء المهام أو إعادة فتحها؛ تعديل التقييم له إذن مستقل.</p><a class="permission-button" href="{% url 'participants:weekly_task_review' %}">فتح متابعة وتصحيح المهام</a></section>{% endif %}
   {% if can_manage_students %}<section class="card limited-service"><h2>إدارة الطلاب</h2><p>إضافة الطلاب وتعديل بياناتهم وتعطيل حساباتهم دون حذف سجلاتهم أو تعديل الأرصدة. لا تشمل الاستيراد الجماعي أو إعادة تفعيل الحساب.</p><a class="permission-button" href="{% url 'participants:student_management' %}">فتح إدارة الطلاب</a></section>{% endif %}
   {% if can_view_reports %}<section class="card limited-service"><h2>التقارير</h2><p>{% if can_prepare_reports %}عرض التقارير واختيار الفترة وإصدار ملفات PDF وExcel.{% else %}الاطلاع على التقارير واختيار الفترة دون إعداد ملفات أو تصديرها.{% endif %}</p><a class="permission-button" href="{% url 'participants:report_center' %}">فتح التقارير</a></section>{% endif %}
+  {% if can_manage_support_tickets %}<section class="card limited-service"><h2>متابعة الدعم الفني</h2><p>متابعة تذاكر الطلاب والرد عليها وتحديث حالتها.</p><a class="permission-button" href="{% url 'participants:support_list' %}">فتح الدعم الفني</a></section>{% endif %}
 </div>
 {% else %}<section class="card"><h2>لم تُمنح لك صلاحيات بعد</h2><p>تواصل مع المشرف العام لتحديد الخدمات المناسبة لحسابك.</p></section>{% endif %}
 {% endblock %}

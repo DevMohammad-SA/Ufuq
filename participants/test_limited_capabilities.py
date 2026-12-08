@@ -33,7 +33,7 @@ from participants.models import (
 class CapabilityFormTests(SimpleTestCase):
     def test_fields_are_exactly_three_independent_flags_and_required_confirmation(self):
         form = SupervisorCapabilitiesForm()
-        self.assertEqual(set(form.fields), {"granular_permissions_present", *GRANULAR_FIELDS, "confirm"})
+        self.assertEqual(set(form.fields), {"granular_permissions_present", "support_permissions_present", *GRANULAR_FIELDS, "confirm"})
         self.assertEqual(form.fields["granular_permissions_present"].initial, "yes")
         self.assertEqual(form.fields["view_task_submissions"].label, "الاطلاع على تسليمات المهام")
         for field in GRANULAR_FIELDS:

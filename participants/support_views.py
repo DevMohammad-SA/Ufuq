@@ -78,7 +78,7 @@ class PrivateSupportView(View):
 
     @property
     def is_staff_actor(self):
-        return self.request.user.role in (Role.GENERAL_SUPERVISOR, Role.GROUP_SUPERVISOR)
+        return self.request.user.role in (Role.GENERAL_SUPERVISOR, Role.GROUP_SUPERVISOR, Role.LIMITED_SUPERVISOR)
 
     def context(self, **kwargs):
         from .views import build_navbar

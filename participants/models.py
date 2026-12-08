@@ -788,6 +788,7 @@ class SupervisorCapability(models.Model):
     add_students = models.BooleanField(null=True, default=None, verbose_name="إضافة الطلاب")
     edit_students = models.BooleanField(null=True, default=None, verbose_name="تعديل بيانات الطلاب")
     deactivate_students = models.BooleanField(null=True, default=None, verbose_name="تعطيل حسابات الطلاب")
+    manage_support_tickets = models.BooleanField(default=False, verbose_name="متابعة الدعم الفني")
     granted_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True,
         related_name="+", verbose_name="حدّث الصلاحيات",

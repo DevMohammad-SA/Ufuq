@@ -1,7 +1,8 @@
 """Private support authorization and atomic append-only mutations.
 
 A transfer immediately changes the environment supervisor audience: no group
-snapshot, cached reverse relation, client environment, or capability grants.
+snapshot, cached reverse relation or client environment. LIMITED support grants
+are explicit and checked again in final content SQL and locked mutations.
 Every mutation locks current User (NO KEY UPDATE), owner Participant, Ticket,
 then the current assignment row before validating/decoding the request image.
 """
@@ -14,7 +15,7 @@ from django.db.models import Exists
 from django.http import Http404
 
 from accounts.models import Role, User
-from .models import Group, Participant, SupportMessage, SupportTicket
+from .models import Group, Participant, SupportMessage, SupportTicket, SupervisorCapability
 from .support_forms import SupportReplyForm, SupportStatusForm, SupportTicketForm
 
 ACTIVE_STATUSES = (SupportTicket.Status.OPEN, SupportTicket.Status.IN_PROGRESS)
@@ -45,9 +46,16 @@ def _ordinary_student(actor):
                 and not actor.is_staff and not actor.is_superuser)
 
 
+def _has_support_grant(actor):
+    return bool(actor and actor.is_active and actor.role == Role.LIMITED_SUPERVISOR
+                and SupervisorCapability.objects.filter(
+                    supervisor_id=actor.pk, manage_support_tickets=True).exists())
+
+
 def _require_actor(actor, *, student=False):
     allowed = (_ordinary_student(actor) if student else bool(actor and actor.is_active and (
-        _ordinary_student(actor) or actor.role in (Role.GENERAL_SUPERVISOR, Role.GROUP_SUPERVISOR))))
+        _ordinary_student(actor) or actor.role in (Role.GENERAL_SUPERVISOR, Role.GROUP_SUPERVISOR)
+        or _has_support_grant(actor))))
     if not allowed:
         raise PermissionDenied
     if actor.role == Role.PARTICIPANT and not Participant.objects.filter(user_id=actor.pk).exists():
@@ -79,6 +87,8 @@ def _scoped_tickets(actor):
         return rows.filter(Exists(current), participant__user_id=actor.pk)
     if actor.is_active and actor.role == Role.GENERAL_SUPERVISOR:
         return rows
+    if actor.is_active and actor.role == Role.LIMITED_SUPERVISOR:
+        return rows.filter(Exists(current.filter(limited_capabilities__manage_support_tickets=True)))
     if actor.is_active and actor.role == Role.GROUP_SUPERVISOR:
         return rows.filter(participant__group_id__in=Group.objects.filter(
             supervisor__pk=actor.pk).values("pk"))
@@ -124,6 +134,9 @@ def _lock_owner_scope(actor, owner):
             group_id=owner.group_id, user_id=actor.pk)
         if not list(assignments.values_list("pk", flat=True)):
             raise Http404
+    elif actor.role == Role.LIMITED_SUPERVISOR:
+        if not _has_support_grant(actor):
+            raise PermissionDenied
     elif actor.role != Role.GENERAL_SUPERVISOR:
         raise PermissionDenied
 

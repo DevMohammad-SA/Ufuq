@@ -107,11 +107,11 @@ class TaskReturnForRevisionTests(TestCase):
             },
         )
 
-    def test_note_is_required_bounded_and_return_never_changes_balances(self):
+    def test_note_is_bounded_and_return_never_changes_balances(self):
         self.client.force_login(self.general)
         before = self.balances()
 
-        for note in ("   ", "ط" * 2001):
+        for note in ("ط" * 2001,):
             with self.subTest(note_length=len(note)):
                 response = self.client.post(
                     self.review_url,
@@ -150,6 +150,25 @@ class TaskReturnForRevisionTests(TestCase):
         self.submission.refresh_from_db()
         self.assertEqual(self.submission.status, TaskSubmission.Status.REVISION_REQUIRED)
         self.assertEqual(self.balances(), before)
+
+    def test_initial_return_accepts_missing_empty_and_whitespace_note(self):
+        self.client.force_login(self.general)
+        before = self.balances()
+        for note_fields in ({}, {"revision_note": ""}, {"revision_note": " \t\n "}):
+            with self.subTest(note_fields=note_fields):
+                TaskSubmission.objects.filter(pk=self.submission.pk).update(
+                    status=TaskSubmission.Status.PENDING, revision_note="",
+                )
+                response = self.client.post(self.review_url, {
+                    "action": "return_for_revision", "submission_id": self.submission.pk, **note_fields,
+                })
+                self.assertEqual(response.status_code, 302)
+                self.submission.refresh_from_db()
+                self.assertEqual(self.submission.status, TaskSubmission.Status.REVISION_REQUIRED)
+                self.assertEqual(self.submission.revision_note, "")
+                self.assertFalse(self.submission.reopened_for_resubmission)
+                self.assertEqual(self.balances(), before)
+                self.assertFalse(PointsLedgerEntry.objects.exists())
 
     def test_student_sees_note_and_resubmits_same_row_before_due_date(self):
         self.return_submission()

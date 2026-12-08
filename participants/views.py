@@ -291,7 +291,7 @@ def build_navbar(user, active_key):
     counts = get_notification_counts(user)
     from .support import support_nav_state
     support_state = support_nav_state(user) if user.role in (
-        Role.PARTICIPANT, Role.GENERAL_SUPERVISOR, Role.GROUP_SUPERVISOR,
+        Role.PARTICIPANT, Role.GENERAL_SUPERVISOR, Role.GROUP_SUPERVISOR, Role.LIMITED_SUPERVISOR,
     ) else {"enabled": False, "count": 0}
     counts["support"] = support_state["count"]
     if user.role == Role.PARTICIPANT:
@@ -2685,7 +2685,7 @@ class WeeklyTaskReviewView(LoginRequiredMixin, UserPassesTestMixin, TemplateView
                 submission.save()
 
                 if action == "return_for_revision":
-                    messages.success(request, "أُعيدت المهمة للتعديل مع ملاحظة للمشارك.")
+                    messages.success(request, "أُعيدت المهمة للتعديل وحُفظت الملاحظة إن وُجدت.")
                 if action == "accept" and not submission.points_awarded:
                     points = 12 if is_featured else 10
                     description = f'قبول مهمة "{submission.task.title}"'

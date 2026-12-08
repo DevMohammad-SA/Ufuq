@@ -158,6 +158,10 @@ class SupervisorCapabilitiesForm(forms.Form):
         choices=[("yes", "نموذج الصلاحيات التفصيلية")], initial="yes",
         widget=forms.HiddenInput,
     )
+    support_permissions_present = forms.ChoiceField(
+        choices=[("yes", "نموذج صلاحية الدعم")], initial="yes", required=False,
+        widget=forms.HiddenInput,
+    )
     confirm = forms.BooleanField(
         label="أؤكد حفظ الصلاحيات المحددة لهذا المشرف", required=True,
         widget=forms.CheckboxInput(attrs={"value": "yes"}),
@@ -171,7 +175,8 @@ class SupervisorCapabilitiesForm(forms.Form):
                 label=CAPABILITY_LABELS[name], required=False,
                 widget=forms.CheckboxInput(attrs={"value": "yes"}),
             )
-        self.order_fields(["granular_permissions_present", *GRANULAR_FIELDS, "confirm"])
+        self.fields["manage_support_tickets"].help_text = "عرض جميع التذاكر والرد عليها وتحديث حالتها، دون صلاحيات أخرى."
+        self.order_fields(["granular_permissions_present", "support_permissions_present", *GRANULAR_FIELDS, "confirm"])
 
     def values(self, name):
         if hasattr(self.data, "getlist"):
@@ -190,6 +195,13 @@ class SupervisorCapabilitiesForm(forms.Form):
             values = self.values(name)
             if values not in ([], ["yes"]) or (name == "confirm" and values != ["yes"]):
                 self.add_error(name, "قيمة تأكيد غير صحيحة؛ استخدم مربع الاختيار")
+        support_marker = self.values("support_permissions_present")
+        if support_marker not in ([], ["yes"]):
+            self.add_error("support_permissions_present", "علامة صلاحية الدعم غير صحيحة؛ حدّث الصفحة")
+        if support_marker != ["yes"]:
+            if self.values("manage_support_tickets"):
+                self.add_error("manage_support_tickets", "حدّث الصفحة قبل حفظ صلاحية الدعم")
+            data.pop("manage_support_tickets", None)
         for name, prerequisite in (
             ("complete_store_orders", "view_store_orders"),
             ("refund_store_orders", "view_store_orders"),
