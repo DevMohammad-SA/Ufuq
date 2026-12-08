@@ -1,0 +1,47 @@
+{% extends "participants/app_base.html" %}
+{% load static %}
+{% block title %}تذكرة #{{ ticket.pk }} · {{ ticket.subject }} — رحّال{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="{% static 'css/support.css' %}?v=20261206-support1">
+<main class="support-wrap">
+  <a class="support-back" href="{% url 'participants:support_list' %}">العودة إلى التذاكر</a>
+  <header class="support-header"><div><h1>تذكرة #{{ ticket.pk }} · {{ ticket.subject }}</h1><span class="support-status">{{ ticket.get_status_display }}</span>{% if is_support_staff %}<p>{{ ticket.participant.user.full_name }}{% if ticket.participant.group %} · {{ ticket.participant.group.name }}{% endif %}</p>{% endif %}</div></header>
+  {% if messages %}{% for flash in messages %}<p class="support-intro" role="status">{{ flash }}</p>{% endfor %}{% endif %}
+  {% if error %}<div class="support-errors" role="alert">{{ error }}</div>{% endif %}
+  <section class="support-card support-thread" aria-label="محادثة التذكرة">
+    {% for message in thread %}<article class="support-message">
+      <header><strong>{{ message.author_name }} · {{ message.get_author_kind_display }}</strong><time datetime="{{ message.created_at|date:'c' }}">{{ message.created_at|date:'Y-m-d · g:i A' }}</time></header>
+      {% if message.status_to %}<p class="support-transition">تغيير الحالة: {{ message.get_status_from_display }} ← {{ message.get_status_to_display }}</p>{% endif %}
+      {% if message.body %}<p class="support-body">{{ message.body|linebreaksbr }}</p>{% endif %}
+      {% if message.image_size %}<a class="support-image-link" href="{% url 'participants:support_image' ticket_pk=ticket.pk message_pk=message.pk %}"><img src="{% url 'participants:support_image' ticket_pk=ticket.pk message_pk=message.pk %}" alt="صورة مرفقة بالسؤال" loading="lazy"></a><small>صورة مرفقة · {{ message.image_size|filesizeformat }}</small>{% endif %}
+    </article>{% empty %}<p class="support-empty">لا توجد رسائل بعد.</p>{% endfor %}
+  </section>
+  {% if thread.paginator.num_pages > 1 %}<nav class="support-pagination" aria-label="صفحات المحادثة">{% if thread.has_previous %}<a href="?page={{ thread.previous_page_number }}">الأقدم</a>{% endif %}<span>صفحة {{ thread.number }} من {{ thread.paginator.num_pages }}</span>{% if thread.has_next %}<a href="?page={{ thread.next_page_number }}">الأحدث</a>{% endif %}</nav>{% endif %}
+  <section class="support-card">
+    <h2>إضافة رد</h2>
+    {% if support_read_only %}<p class="support-intro">وضع المحاكاة للعرض فقط؛ لن يُحفظ أي تغيير.</p>{% endif %}
+    {% if ticket.status == 'closed' and not is_support_staff %}<p class="support-intro">إرسال رد جديد سيعيد فتح التذكرة لمتابعة سؤالك.</p>{% endif %}
+    <form class="support-form" method="post" enctype="multipart/form-data">
+      {% csrf_token %}
+      <fieldset{% if support_read_only %} disabled{% endif %}>
+        {% for hidden in reply_form.hidden_fields %}{{ hidden }}{{ hidden.errors }}{% endfor %}
+        {% if reply_form.non_field_errors %}<div class="support-errors" role="alert">{{ reply_form.non_field_errors }}</div>{% endif %}
+        {% for field in reply_form.visible_fields %}<div class="support-field"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% if field.help_text %}<small>{{ field.help_text }}</small>{% endif %}{% if field.errors %}<div class="support-errors" role="alert">{{ field.errors }}</div>{% endif %}</div>{% endfor %}
+        <button class="support-button" type="submit">إرسال الرد</button>
+      </fieldset>
+    </form>
+  </section>
+  {% if is_support_staff %}<section class="support-card">
+    <h2>تحديث الحالة</h2>
+    <form class="support-form" method="post">
+      {% csrf_token %}
+      <fieldset{% if support_read_only %} disabled{% endif %}>
+        {% for hidden in status_form.hidden_fields %}{{ hidden }}{{ hidden.errors }}{% endfor %}
+        {% if status_form.non_field_errors %}<div class="support-errors" role="alert">{{ status_form.non_field_errors }}</div>{% endif %}
+        {% for field in status_form.visible_fields %}<div class="support-field"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% if field.errors %}<div class="support-errors" role="alert">{{ field.errors }}</div>{% endif %}</div>{% endfor %}
+        <button class="support-button" type="submit">حفظ الحالة</button>
+      </fieldset>
+    </form>
+  </section>{% endif %}
+</main>
+{% endblock %}

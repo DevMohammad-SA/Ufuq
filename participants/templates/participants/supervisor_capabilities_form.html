@@ -3,30 +3,32 @@
 {% block title %}صلاحيات محددة للمشرف — رحّال{% endblock %}
 {% block extra_style %}.wrap{max-width:100%;min-width:0}{% endblock %}
 {% block content %}
-<link rel="stylesheet" href="{% static 'css/student-permissions.css' %}?v=20261111-permissions1">
+<link rel="stylesheet" href="{% static 'css/student-permissions.css' %}?v=20261206-permissions2">
 <main class="student-permissions">
   <h1 class="page-title">صلاحيات محددة للمشرف</h1>
-  <p class="page-sub">اختر الخدمات التي يحتاجها الحساب، أو ألغِ اختيارها لسحب الصلاحية، ثم أكّد الحفظ.</p>
+  <p class="page-sub">اختر صلاحية كل إجراء على حدة، ثم أكّد الحفظ.</p>
   {% if messages %}{% for message in messages %}<p class="permission-note" role="status">{{ message }}</p>{% endfor %}{% endif %}
   <section class="card permission-card" aria-labelledby="capabilities-title">
     <h2 id="capabilities-title">{{ supervisor.full_name|default:supervisor.username }}</h2>
     <p class="permission-meta">اسم الدخول: {{ supervisor.username }} · {{ supervisor.get_role_display }} · {% if supervisor.is_active %}نشط{% else %}غير نشط{% endif %}</p>
     <p class="permission-note">لا تمنح هذه الخيارات دور المشرف العام أو إدارة المشرفين أو تغيير النقاط يدويًا. تبقى كلمات المرور وصلاحياتك أنت والسجلات السابقة كما هي.</p>
     {% if supervisor.is_staff %}<p class="permission-note">تبقى خصائص الحساب الإدارية السابقة كما هي؛ هذه الخيارات تخص رحّال فقط.</p>{% endif %}
-    {% if supervisor.role == 'group_supervisor' %}
-      <p class="permission-note permission-note--warning">هذه الصفحة تحوّل الحساب إلى «مشرف بصلاحيات محددة»، وتزيل إسناد بيئاته وتفويض التصحيح القديم بعد الحفظ حتى مع سحب كل الخيارات. إذا أردت منح إدارة الطلاب مع بقاء مشرف البيئة في دوره وبيئاته، استخدم صفحة «صلاحيات الطلاب والتقارير» بدلًا منها.</p>
-    {% endif %}
+    {% if supervisor.role == 'group_supervisor' %}<p class="permission-note permission-note--warning">هذه الصفحة تحوّل الحساب إلى «مشرف بصلاحيات محددة»، وتزيل إسناد بيئاته وتفويض التصحيح القديم بعد الحفظ حتى مع سحب كل الخيارات. لمنح إدارة الطلاب مع بقاء الدور والبيئات، استخدم «صلاحيات الطلاب والتقارير».</p>{% endif %}
     {% if not supervisor.is_active %}<p class="permission-note permission-note--warning">الحساب غير نشط؛ ألغِ جميع الخيارات لسحب الصلاحيات. إعادة التفعيل لا تعيدها تلقائيًا.</p>{% endif %}
     {% if form.non_field_errors %}<div class="permission-errors" role="alert">{{ form.non_field_errors }}</div>{% endif %}
     <form method="post">
       {% csrf_token %}
+      {{ form.granular_permissions_present }}
+      {% if form.granular_permissions_present.errors %}<div class="permission-errors" role="alert">{{ form.granular_permissions_present.errors }}</div>{% endif %}
       <fieldset class="permission-fields">
         <legend>الصلاحيات الممنوحة</legend>
-        <div class="permission-option"><label class="permission-check" for="{{ form.manage_store.id_for_label }}">{{ form.manage_store }}<span>إدارة المتجر</span></label><p class="permission-help">إدارة منتجات المتجر وطلباته، بما فيها الإكمال والاسترجاع. لا يمنح هذا الخيار إدارة الطلاب أو المهام.</p>{% if form.manage_store.errors %}<div class="permission-errors" role="alert">{{ form.manage_store.errors }}</div>{% endif %}</div>
-        <div class="permission-option"><label class="permission-check" for="{{ form.follow_tasks.id_for_label }}">{{ form.follow_tasks }}<span>متابعة وتصحيح المهام</span></label><p class="permission-help">معاينة تسليمات الطلاب وقبولها عاديًا أو مع التميز أو رفضها. لا تمنح إنشاء المهام أو تعديلها أو إعادتها أو فتحها أو إلغاء تقييم سابق.</p>{% if form.follow_tasks.errors %}<div class="permission-errors" role="alert">{{ form.follow_tasks.errors }}</div>{% endif %}</div>
-        <div class="permission-option"><label class="permission-check" for="{{ form.manage_students.id_for_label }}">{{ form.manage_students }}<span>إدارة الطلاب</span></label><p class="permission-help">إضافة الطلاب وتعديل بياناتهم وتعطيل حساباتهم دون حذف سجلاتهم. لا تمنح التقارير أو الاستيراد الجماعي أو الاستعادة أو تغيير الأرصدة.</p>{% if form.manage_students.errors %}<div class="permission-errors" role="alert">{{ form.manage_students.errors }}</div>{% endif %}</div>
+        {% for field in form.visible_fields %}{% if field.name != 'confirm' %}
+          {% if forloop.counter == 1 %}<h3>المتجر</h3>{% elif forloop.counter == 5 %}<h3>متابعة وتصحيح المهام</h3>{% elif forloop.counter == 8 %}<h3>إدارة الطلاب</h3>{% endif %}
+          <div class="permission-option"><label class="permission-check" for="{{ field.id_for_label }}">{{ field }}<span>{{ field.label }}</span></label>{% if field.errors %}<div class="permission-errors" role="alert">{{ field.errors }}</div>{% endif %}</div>
+        {% endif %}{% endfor %}
       </fieldset>
-      <p class="permission-note">الاطلاع على التقارير وإعدادها إذنان مستقلان، تضبطهما من صفحة «صلاحيات الطلاب والتقارير» لهذا المشرف.</p>
+      <p class="permission-note">إكمال الطلب واسترجاعه يتطلبان الاطلاع على الطلبات. القبول والرفض يتطلبان الاطلاع على التسليمات. إدارة المنتجات وحدها لا تعرض بيانات الطلبات.</p>
+      <p class="permission-note">الاطلاع على التقارير وإعدادها وتعديل التقييم والتميز اللاحق صلاحيات مستقلة في «صلاحيات الطلاب والتقارير». هذه الصفحة لا تمنح إنشاء المهام أو إعادتها أو فتحها، ولا الاستيراد أو الاستعادة.</p>
       <label class="permission-confirm" for="{{ form.confirm.id_for_label }}">{{ form.confirm }}<span>أؤكد حفظ الصلاحيات وفهمت أثر تغيير الدور أو سحب الوصول.</span></label>
       {% if form.confirm.errors %}<div class="permission-errors" role="alert">{{ form.confirm.errors }}</div>{% endif %}
       <div class="permission-actions"><button type="submit" class="permission-button">حفظ الصلاحيات</button><a class="permission-button permission-button--plain" href="{% url 'participants:supervisor_list' %}">إلغاء</a></div>

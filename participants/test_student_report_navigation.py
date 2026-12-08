@@ -24,7 +24,8 @@ class StudentReportNavigationTests(TestCase):
         self.client.force_login(self.general)
         response = self.client.get(self.policy_url(self.group_user))
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'name="manage_students"')
+        for name in ("add_students", "edit_students", "deactivate_students", "granular_permissions_present"):
+            self.assertContains(response, f'name="{name}"')
         self.assertContains(response, 'name="view_reports"')
         self.assertContains(response, 'name="prepare_reports"')
         self.assertContains(response, 'name="confirm"')
@@ -56,24 +57,27 @@ class StudentReportNavigationTests(TestCase):
         runs = [value for i, value in enumerate(groups) if i == 0 or value != groups[i - 1]]
         self.assertEqual(len(runs), len(set(runs)))
 
-    def test_old_capability_route_keeps_student_checkbox_and_saves_it(self):
+    def test_capability_route_inherits_students_then_persists_explicit_details(self):
         SupervisorCapability.objects.create(supervisor=self.limited, manage_students=True)
         self.client.force_login(self.general)
         url = reverse("participants:supervisor_capabilities", kwargs={"pk": self.limited.pk})
         response = self.client.get(url)
-        self.assertTrue(response.context["form"]["manage_students"].value())
-        self.assertContains(response, "إدارة الطلاب")
-        self.assertEqual(self.client.post(url, {"manage_students": "yes", "confirm": "yes"}).status_code, 302)
+        for name in ("add_students", "edit_students", "deactivate_students"):
+            self.assertTrue(response.context["form"][name].value())
+        payload = {"granular_permissions_present": "yes", "confirm": "yes",
+            "add_students": "yes", "edit_students": "yes", "deactivate_students": "yes"}
+        self.assertEqual(self.client.post(url, payload).status_code, 302)
         self.assertTrue(can_manage_students(self.limited))
         self.assertFalse(current_report_access(self.limited)["can_view"])
-        self.assertEqual(self.client.post(url, {"confirm": "yes"}).status_code, 302)
+        self.assertEqual(self.client.post(url, {"granular_permissions_present": "yes", "confirm": "yes"}).status_code, 302)
         self.assertFalse(can_manage_students(self.limited))
 
     def test_group_conversion_revokes_positive_report_grants_but_preserves_denial(self):
         policy = SupervisorReportPermission.objects.create(supervisor=self.group_user, view_reports=True, prepare_reports=True)
         self.client.force_login(self.general)
         url = reverse("participants:supervisor_capabilities", kwargs={"pk": self.group_user.pk})
-        self.assertEqual(self.client.post(url, {"manage_students": "yes", "confirm": "yes"}).status_code, 302)
+        self.assertEqual(self.client.post(url, {"granular_permissions_present": "yes", "confirm": "yes",
+            "add_students": "yes", "edit_students": "yes", "deactivate_students": "yes"}).status_code, 302)
         self.group_user.refresh_from_db()
         policy.refresh_from_db()
         self.assertEqual(self.group_user.role, Role.LIMITED_SUPERVISOR)
@@ -81,7 +85,7 @@ class StudentReportNavigationTests(TestCase):
         self.assertFalse(policy.view_reports)
         self.assertFalse(policy.prepare_reports)
         stamp = policy.updated_at
-        self.assertEqual(self.client.post(url, {"confirm": "yes"}).status_code, 302)
+        self.assertEqual(self.client.post(url, {"granular_permissions_present": "yes", "confirm": "yes"}).status_code, 302)
         policy.refresh_from_db()
         self.assertEqual(policy.updated_at, stamp)
 

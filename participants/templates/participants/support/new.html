@@ -1,0 +1,20 @@
+{% extends "participants/app_base.html" %}
+{% load static %}
+{% block title %}سؤال جديد للدعم الفني — رحّال{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="{% static 'css/support.css' %}?v=20261206-support1">
+<main class="support-wrap">
+  <a class="support-back" href="{% url 'participants:support_list' %}">العودة إلى التذاكر</a>
+  <h1>سؤال جديد للدعم الفني</h1><p class="support-intro">سيُتاح سؤالك للمشرف العام ومشرفي بيئتك الحالية.</p>
+  {% if support_read_only %}<p class="support-intro">المحاكاة للعرض فقط؛ لا يمكن إرسال سؤال منها.</p>{% endif %}
+  <form class="support-card support-form" method="post" enctype="multipart/form-data">
+    {% csrf_token %}
+    <fieldset{% if support_read_only %} disabled{% endif %}>
+      {% for hidden in form.hidden_fields %}{{ hidden }}{{ hidden.errors }}{% endfor %}
+      {% if form.non_field_errors %}<div class="support-errors" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+      {% for field in form.visible_fields %}<div class="support-field"><label for="{{ field.id_for_label }}">{{ field.label }}</label>{{ field }}{% if field.help_text %}<small>{{ field.help_text }}</small>{% endif %}{% if field.errors %}<div class="support-errors" role="alert">{{ field.errors }}</div>{% endif %}</div>{% endfor %}
+      <button class="support-button" type="submit">إرسال السؤال</button>
+    </fieldset>
+  </form>
+</main>
+{% endblock %}

@@ -91,7 +91,7 @@ class SupervisorStudentReportPermissionConcurrencyTests(TransactionTestCase):
 
         def request(client):
             with connection.execute_wrapper(record):
-                return client.post(self.url, {"confirm": "yes", "manage_students": "yes",
+                return client.post(self.url, {"confirm": "yes", "granular_permissions_present": "yes", "add_students": "yes", "edit_students": "yes", "deactivate_students": "yes",
                                               "view_reports": "yes", "prepare_reports": "yes"}).status_code
 
         with patch.object(supervisor_permissions, "locked_users", side_effect=synchronized):
@@ -134,7 +134,7 @@ class SupervisorStudentReportPermissionConcurrencyTests(TransactionTestCase):
         def request():
             self.wait_for(changed_held, "uncommitted changed User row")
             with connection.execute_wrapper(mark):
-                return self.clients[0].post(self.url, {"confirm": "yes", "manage_students": "yes", "view_reports": "yes"}).status_code
+                return self.clients[0].post(self.url, {"confirm": "yes", "granular_permissions_present": "yes", "add_students": "yes", "edit_students": "yes", "deactivate_students": "yes", "view_reports": "yes"}).status_code
 
         with ThreadPoolExecutor(max_workers=2) as pool:
             changing = pool.submit(self.worker, modifier)
@@ -199,7 +199,7 @@ class SupervisorStudentReportPermissionConcurrencyTests(TransactionTestCase):
         def request():
             self.wait_for(held, "target row and new participant profile")
             with connection.execute_wrapper(mark):
-                return self.clients[0].post(self.url, {"confirm": "yes", "view_reports": "yes"}).status_code
+                return self.clients[0].post(self.url, {"confirm": "yes", "granular_permissions_present": "yes", "view_reports": "yes"}).status_code
 
         with ThreadPoolExecutor(max_workers=2) as pool:
             modifier_future = pool.submit(self.worker, modifier)
@@ -298,7 +298,7 @@ class SupervisorStudentReportPermissionConcurrencyTests(TransactionTestCase):
         def grant():
             self.wait_for(permission_held, "historical writer holding capability")
             with connection.execute_wrapper(mark):
-                return self.clients[0].post(self.url, {"confirm": "yes", "manage_students": "yes", "view_reports": "yes"}).status_code
+                return self.clients[0].post(self.url, {"confirm": "yes", "granular_permissions_present": "yes", "add_students": "yes", "edit_students": "yes", "deactivate_students": "yes", "view_reports": "yes"}).status_code
 
         with ThreadPoolExecutor(max_workers=2) as pool:
             writing = pool.submit(self.worker, writer)
@@ -326,7 +326,9 @@ class SupervisorStudentReportPermissionConcurrencyTests(TransactionTestCase):
 
         with patch.object(supervisor_permissions, "locked_users", side_effect=synchronized):
             with ThreadPoolExecutor(max_workers=2) as pool:
-                futures = [pool.submit(self.worker, lambda client=client: client.post(self.url, {"confirm": "yes"}).status_code)
+                futures = [pool.submit(self.worker, lambda client=client: client.post(self.url, {
+                    "confirm": "yes", "granular_permissions_present": "yes",
+                }).status_code)
                            for client in self.clients]
                 results = [future.result(self.result_timeout) for future in futures]
         self.assertEqual([status for _, status in results], [302, 302])

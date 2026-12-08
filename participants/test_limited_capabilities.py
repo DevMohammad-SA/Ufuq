@@ -19,7 +19,10 @@ from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from accounts.models import Role, User
-from participants.capabilities import can_follow_tasks, can_manage_store, revoke_capabilities
+from participants.capabilities import (
+    GRANULAR_FIELDS, STORE_FIELDS, TASK_FIELDS, STUDENT_FIELDS, capability_value,
+    can_follow_tasks, can_manage_store, revoke_capabilities,
+)
 from participants.management_forms import SupervisorCapabilitiesForm, SupervisorManagementForm
 from participants.models import (
     Group, MeetingAttendance, Participant, PointsLedgerEntry, SupervisorCapability,
@@ -30,9 +33,10 @@ from participants.models import (
 class CapabilityFormTests(SimpleTestCase):
     def test_fields_are_exactly_three_independent_flags_and_required_confirmation(self):
         form = SupervisorCapabilitiesForm()
-        self.assertEqual(set(form.fields), {"manage_store", "follow_tasks", "manage_students", "confirm"})
-        self.assertEqual(form.fields["follow_tasks"].label, "متابعة وتصحيح المهام")
-        for field in ("manage_store", "follow_tasks", "manage_students"):
+        self.assertEqual(set(form.fields), {"granular_permissions_present", *GRANULAR_FIELDS, "confirm"})
+        self.assertEqual(form.fields["granular_permissions_present"].initial, "yes")
+        self.assertEqual(form.fields["view_task_submissions"].label, "الاطلاع على تسليمات المهام")
+        for field in GRANULAR_FIELDS:
             self.assertFalse(form.fields[field].required)
             self.assertEqual(form.fields[field].widget.attrs["value"], "yes")
         self.assertTrue(form.fields["confirm"].required)
@@ -40,23 +44,24 @@ class CapabilityFormTests(SimpleTestCase):
     def test_all_four_flag_combinations_are_valid(self):
         for store in (False, True):
             for follow in (False, True):
-                data = {"confirm": "yes"}
+                data = {"confirm": "yes", "granular_permissions_present": "yes"}
                 if store:
-                    data["manage_store"] = "yes"
+                    data.update({name: "yes" for name in STORE_FIELDS})
                 if follow:
-                    data["follow_tasks"] = "yes"
+                    data.update({name: "yes" for name in TASK_FIELDS})
                 form = SupervisorCapabilitiesForm(data)
                 self.assertTrue(form.is_valid(), form.errors)
-                self.assertEqual((form.cleaned_data["manage_store"], form.cleaned_data["follow_tasks"]), (store, follow))
+                self.assertEqual(tuple(form.cleaned_data[name] for name in STORE_FIELDS), (store,) * len(STORE_FIELDS))
+                self.assertEqual(tuple(form.cleaned_data[name] for name in TASK_FIELDS), (follow,) * len(TASK_FIELDS))
 
     def test_malformed_and_duplicate_flags_or_confirm_are_rejected(self):
-        for field in ("manage_store", "follow_tasks", "manage_students", "confirm"):
+        for field in (*GRANULAR_FIELDS, "granular_permissions_present", "confirm"):
             for value in ("no", "true", "1", "YES", " yes ", ["yes", "yes"], ["no", "yes"]):
                 with self.subTest(field=field, value=value):
-                    form = SupervisorCapabilitiesForm({"confirm": "yes", field: value})
+                    form = SupervisorCapabilitiesForm({"granular_permissions_present": "yes", "confirm": "yes", field: value})
                     self.assertFalse(form.is_valid())
                     self.assertIn(field, form.errors)
-        self.assertFalse(SupervisorCapabilitiesForm({}).is_valid())
+        self.assertFalse(SupervisorCapabilitiesForm({"confirm": "yes", **{name: "yes" for name in STORE_FIELDS}}).is_valid())
 
 
 class LimitedCapabilityTests(TestCase):
@@ -99,7 +104,12 @@ class LimitedCapabilityTests(TestCase):
         )}
 
     def grant(self, user=None, **flags):
-        return self.client.post(self.url(user), {"confirm": "yes", **flags})
+        payload = {"confirm": "yes", "granular_permissions_present": "yes"}
+        for legacy, details in (("manage_store", STORE_FIELDS), ("follow_tasks", TASK_FIELDS), ("manage_students", STUDENT_FIELDS)):
+            if flags.get(legacy) == "yes":
+                payload.update({name: "yes" for name in details})
+        payload.update({name: value for name, value in flags.items() if name not in {"manage_store", "follow_tasks", "manage_students"}})
+        return self.client.post(self.url(user), payload)
 
     def capability(self, user=None, **flags):
         return SupervisorCapability.objects.create(supervisor=user or self.limited, **flags)
@@ -159,10 +169,10 @@ class LimitedCapabilityTests(TestCase):
 
     def test_get_is_readonly_even_when_flags_and_confirm_are_in_querystring(self):
         before = self.snapshot()
-        response = self.client.get(self.url(self.group_user), {"confirm": "yes", "manage_store": "yes"})
+        response = self.client.get(self.url(self.group_user), {"confirm": "yes", "granular_permissions_present": "yes", "view_store_orders": "yes"})
         self.assertEqual(response.status_code, 200)
         self.assertEqual(self.snapshot(), before)
-        self.assertFalse(response.context["form"].initial["manage_store"])
+        self.assertFalse(response.context["form"].initial["view_store_orders"])
         self.assertIn("no-store", response["Cache-Control"])
 
     def test_general_only_manager_no_admin_flag_override(self):
@@ -196,10 +206,10 @@ class LimitedCapabilityTests(TestCase):
         client = Client(enforce_csrf_checks=True)
         client.force_login(self.actor)
         before = self.snapshot()
-        self.assertEqual(client.post(self.url(), {"confirm": "yes", "manage_store": "yes"}).status_code, 403)
+        self.assertEqual(client.post(self.url(), {"confirm": "yes", "granular_permissions_present": "yes", **{name: "yes" for name in STORE_FIELDS}}).status_code, 403)
         self.assertEqual(self.snapshot(), before)
         self.assertEqual(client.get(self.url()).status_code, 200)
-        response = client.post(self.url(), {"confirm": "yes", "manage_store": "yes"}, HTTP_X_CSRFTOKEN=client.cookies["csrftoken"].value)
+        response = client.post(self.url(), {"confirm": "yes", "granular_permissions_present": "yes", **{name: "yes" for name in STORE_FIELDS}}, HTTP_X_CSRFTOKEN=client.cookies["csrftoken"].value)
         self.assertEqual(response.status_code, 302)
         self.assertTrue(can_manage_store(self.limited))
 
@@ -275,14 +285,14 @@ class LimitedCapabilityTests(TestCase):
         before = self.snapshot()
         response = self.client.get(self.url())
         self.assertEqual(response.status_code, 200)
-        self.assertTrue(response.context["form"].initial["manage_store"])
+        self.assertTrue(response.context["form"].initial["view_store_orders"])
         self.assertFalse(response.context["can_grant_capabilities"])
         self.assertEqual(self.grant(manage_store="yes").status_code, 400)
         self.assertEqual(self.snapshot(), before)
         self.assertEqual(self.grant().status_code, 302)
         capability.refresh_from_db()
         self.limited.refresh_from_db()
-        self.assertFalse(capability.manage_store or capability.follow_tasks)
+        self.assertFalse(any(getattr(capability, name) for name in (*STORE_FIELDS, *TASK_FIELDS)))
         self.assertFalse(self.limited.is_active)
         before = self.snapshot()
         self.assertEqual(self.grant().status_code, 302)
@@ -303,7 +313,7 @@ class LimitedCapabilityTests(TestCase):
         user_before = User.objects.filter(pk=self.limited.pk).values().get()
         self.assertTrue(revoke_capabilities(self.limited, self.actor))
         capability.refresh_from_db()
-        self.assertFalse(capability.manage_store or capability.follow_tasks)
+        self.assertFalse(any(getattr(capability, name) for name in (*STORE_FIELDS, *TASK_FIELDS)))
         self.assertEqual(capability.granted_by_id, self.actor.pk)
         self.assertEqual(User.objects.filter(pk=self.limited.pk).values().get(), user_before)
         before = self.snapshot()
@@ -408,7 +418,7 @@ class LimitedCapabilityTests(TestCase):
         response = self.client.post(reverse("participants:supervisor_edit", kwargs={"pk": self.limited.pk}), self.edit_payload(role=Role.GROUP_SUPERVISOR))
         self.assertEqual(response.status_code, 302)
         capability = SupervisorCapability.objects.get(supervisor=self.limited)
-        self.assertFalse(capability.manage_store or capability.follow_tasks)
+        self.assertFalse(any(getattr(capability, name) for name in (*STORE_FIELDS, *TASK_FIELDS)))
         capability.manage_store = True
         capability.follow_tasks = True
         capability.save()
@@ -416,7 +426,7 @@ class LimitedCapabilityTests(TestCase):
         self.assertEqual(response.status_code, 302)
         capability.refresh_from_db()
         self.limited.refresh_from_db()
-        self.assertFalse(capability.manage_store or capability.follow_tasks)
+        self.assertFalse(any(getattr(capability, name) for name in (*STORE_FIELDS, *TASK_FIELDS)))
         self.assertFalse(self.limited.is_active)
 
     def test_limited_to_general_explicit_grant_revokes_flags_once(self):
@@ -427,7 +437,7 @@ class LimitedCapabilityTests(TestCase):
         self.limited.refresh_from_db()
         self.assertEqual(self.limited.role, Role.GENERAL_SUPERVISOR)
         capability = SupervisorCapability.objects.get(supervisor=self.limited)
-        self.assertFalse(capability.manage_store or capability.follow_tasks)
+        self.assertFalse(any(getattr(capability, name) for name in (*STORE_FIELDS, *TASK_FIELDS)))
         self.assertTrue(can_manage_store(self.limited))
         self.assertFalse(can_follow_tasks(self.limited))
         before = self.snapshot()
@@ -442,17 +452,16 @@ class LimitedCapabilityTests(TestCase):
         row = next(user for user in response.context["supervisors"] if user.pk == self.limited.pk)
         self.assertTrue(row.can_configure_capabilities)
         self.assertTrue(row.can_grant_general)
-        self.assertEqual(len(row.capabilities_labels), 2)
-        self.assertEqual(set(row.capabilities_labels), {"إدارة المتجر", "متابعة وتصحيح المهام"})
+        self.assertEqual(set(row.capabilities_labels), {SupervisorCapability._meta.get_field(name).verbose_name for name in (*STORE_FIELDS, *TASK_FIELDS)})
         self.assertNotContains(response, "متابعة المهام للقراءة فقط")
         for index in range(12):
             self.capability(self.user(f"limited-list-{index}", Role.LIMITED_SUPERVISOR), follow_tasks=True)
         with CaptureQueriesContext(connection) as queries:
             response = self.client.get(reverse("participants:supervisor_list"), {"status": "all"})
         capability_selects = [entry["sql"] for entry in queries if "participants_supervisorcapability" in entry["sql"] and entry["sql"].lstrip().upper().startswith("SELECT")]
-        # One bulk supervisor fetch and one fresh actor authorization for the
-        # student-management navbar, never one query per displayed supervisor.
-        self.assertEqual(len(capability_selects), 2)
+        # One bulk fetch, basic student-list entry, and independent add-student
+        # navigation authorization; never one query per displayed supervisor.
+        self.assertEqual(len(capability_selects), 3)
         staff_row = next(user for user in response.context["supervisors"] if user.pk == self.staff.pk)
         self.assertFalse(staff_row.can_edit_supervisor)
         self.assertTrue(staff_row.can_configure_capabilities)

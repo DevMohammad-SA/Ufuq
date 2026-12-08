@@ -524,6 +524,7 @@ th.sortable:not(.sort-asc):not(.sort-desc) .sort-arrow:after{content:"▲▼"}
                     {% if submission.status == "pending" %}
                       {% if can_review_submissions %}
                       <div class="review-actions">
+                        {% if can_accept_submissions %}
                         {% if submission.points_awarded is None and not can_manage_tasks %}
                           <span class="rejection-note">تسليم قديم: يلزم تحقق المشرف العام من صرف النقاط قبل القبول.</span>
                         {% else %}
@@ -548,6 +549,8 @@ th.sortable:not(.sort-asc):not(.sort-desc) .sort-arrow:after{content:"▲▼"}
                           <button type="submit" class="btn btn-accept btn-sm">قبول</button>
                         </form>
                         {% endif %}
+                        {% endif %}
+                        {% if can_reject_submissions %}
                         <form method="post" class="reject-form">
                           {% csrf_token %}
                           <input type="hidden" name="action" value="reject">
@@ -555,6 +558,7 @@ th.sortable:not(.sort-asc):not(.sort-desc) .sort-arrow:after{content:"▲▼"}
                           <input type="text" name="rejection_reason" aria-label="سبب الرفض (اختياري)" placeholder="سبب الرفض (اختياري)" class="reject-reason-input">
                           <button type="submit" class="btn btn-reject btn-sm">رفض</button>
                         </form>
+                        {% endif %}
 	                        {% if can_return_submissions %}
 	                        {% if entry.task.is_active and not entry.task.is_past_due %}
 	                          <form method="post" class="return-form">

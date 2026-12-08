@@ -13,6 +13,9 @@ from .participant_lifecycle import ParticipantDeleteView, ParticipantRestoreView
 from .student_management import StudentManagementListView
 from .supervisor_permissions import SupervisorStudentReportsView
 from .student_simulation import StudentSimulationListView, StudentSimulationView
+from .support_views import (
+    SupportTicketListView, SupportTicketNewView, SupportTicketDetailView, SupportTicketImageView,
+)
 from .elite_trip_views import (
     EliteTripListView, EliteTripEditView, EliteTripReviewView, EliteTripResponsesView,
     StudentTripsView, TripInvitationView, TripConsentDetailView, TripConsentPDFView,
@@ -24,6 +27,10 @@ app_name = "participants"
 urlpatterns = [
     path("dashboard/", views.ParticipantDashboardView.as_view(), name="dashboard"),
     path("supervisor/dashboard/", views.SupervisorDashboardView.as_view(), name="supervisor_dashboard"),
+    path("support/", SupportTicketListView.as_view(), name="support_list"),
+    path("support/new/", SupportTicketNewView.as_view(), name="support_new"),
+    path("support/<int:pk>/", SupportTicketDetailView.as_view(), name="support_detail"),
+    path("support/<int:ticket_pk>/images/<int:message_pk>/", SupportTicketImageView.as_view(), name="support_image"),
     path("student-simulation/", StudentSimulationListView.as_view(), name="student_simulation_list"),
     path("student-simulation/<int:student_pk>/", StudentSimulationView.as_view(), name="student_simulation_start"),
     path("student-simulation/<int:student_pk>/<path:student_path>", StudentSimulationView.as_view(), name="student_simulation"),

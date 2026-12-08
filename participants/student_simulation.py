@@ -24,6 +24,8 @@ STUDENT_READ_VIEWS = frozenset({
     "participants:student_trips", "participants:trip_notifications",
     "participants:trip_invitation", "participants:trip_consent_detail",
     "participants:trip_consent_pdf",
+    "participants:support_list", "participants:support_new",
+    "participants:support_detail", "participants:support_image",
 })
 
 

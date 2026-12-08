@@ -251,7 +251,7 @@ class TaskGradePermissionViewTests(TestCase):
 
     def save(self, user=None, **flags):
         return self.client.post(permission_url(user or self.group_user), {
-            "confirm": "yes", "task_grade_permissions_present": "yes", **flags,
+            "confirm": "yes", "granular_permissions_present": "yes", "task_grade_permissions_present": "yes", **flags,
         })
 
     def snapshot(self):
@@ -331,9 +331,16 @@ class TaskGradePermissionViewTests(TestCase):
             self.assertIn("edit_task_grades", response.context["form"].errors)
             self.assertEqual(self.snapshot(), before)
 
-    def test_old_post_without_marker_and_checkbox_preserves_missing_policy(self):
+    def test_legacy_post_without_granular_marker_is_rejected(self):
+        before = self.snapshot()
+        response = self.client.post(permission_url(self.group_user), {"confirm": "yes", "view_reports": "yes"})
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("granular_permissions_present", response.context["form"].errors)
+        self.assertEqual(self.snapshot(), before)
+
+    def test_current_form_without_grade_marker_preserves_missing_grade_policy(self):
         for user in (self.general, self.group_user, self.limited):
-            self.assertEqual(self.client.post(permission_url(user), {"confirm": "yes", "view_reports": "yes"}).status_code, 302)
+            self.assertEqual(self.client.post(permission_url(user), {"confirm": "yes", "granular_permissions_present": "yes", "view_reports": "yes"}).status_code, 302)
         self.assertFalse(SupervisorTaskGradePermission.objects.exists())
         self.assertTrue(can_edit_task_grades(self.general))
 
@@ -341,12 +348,12 @@ class TaskGradePermissionViewTests(TestCase):
         for user, enabled in ((self.general, False), (self.group_user, True), (self.limited, True)):
             policy = SupervisorTaskGradePermission.objects.create(supervisor=user, enabled=enabled, granted_by=user)
             before = SupervisorTaskGradePermission.objects.values().get(pk=policy.pk)
-            self.assertEqual(self.client.post(permission_url(user), {"confirm": "yes", "view_reports": "yes"}).status_code, 302)
+            self.assertEqual(self.client.post(permission_url(user), {"confirm": "yes", "granular_permissions_present": "yes", "view_reports": "yes"}).status_code, 302)
             self.assertEqual(SupervisorTaskGradePermission.objects.values().get(pk=policy.pk), before)
 
     def test_new_checkbox_without_marker_is_rejected_even_when_yes(self):
         before = self.snapshot()
-        response = self.client.post(permission_url(self.group_user), {"confirm": "yes", "edit_task_grades": "yes"})
+        response = self.client.post(permission_url(self.group_user), {"confirm": "yes", "granular_permissions_present": "yes", "edit_task_grades": "yes"})
         self.assertEqual(response.status_code, 400)
         self.assertIn("task_grade_permissions_present", response.context["form"].errors)
         self.assertEqual(self.snapshot(), before)
@@ -379,18 +386,18 @@ class TaskGradePermissionViewTests(TestCase):
         self.assertEqual(self.snapshot(), before)
 
     def test_plain_mapping_marker_and_checkbox_strictness(self):
-        for payload, field in (({"confirm": "yes", "edit_task_grades": "yes"}, "task_grade_permissions_present"),
+        for payload, field in (({"confirm": "yes", "granular_permissions_present": "yes", "edit_task_grades": "yes"}, "task_grade_permissions_present"),
                                ({"confirm": "yes", "task_grade_permissions_present": ["yes", "yes"]}, "task_grade_permissions_present"),
                                ({"confirm": "yes", "task_grade_permissions_present": "yes", "edit_task_grades": ["yes", "yes"]}, "edit_task_grades")):
             form = SupervisorStudentReportsForm(payload, supervisor=self.general)
             self.assertFalse(form.is_valid())
             self.assertIn(field, form.errors)
-        form = SupervisorStudentReportsForm({"confirm": "yes"}, supervisor=self.general)
+        form = SupervisorStudentReportsForm({"confirm": "yes", "granular_permissions_present": "yes"}, supervisor=self.general)
         self.assertTrue(form.is_valid())
         self.assertEqual(form.cleaned_data["task_grade_permissions_present"], "")
 
     def test_every_original_boolean_and_confirmation_remain_strict_on_new_page(self):
-        for name in ("manage_students", "view_reports", "prepare_reports", "confirm"):
+        for name in ("add_students", "edit_students", "deactivate_students", "view_reports", "prepare_reports", "granular_permissions_present", "confirm"):
             for value in ("on", "true", "1", "no", "YES", " yes ", "", ["yes", "yes"], ["no", "yes"]):
                 before = self.snapshot()
                 response = self.save(**{name: value})
@@ -567,7 +574,7 @@ class TaskGradePermissionViewTests(TestCase):
         self.assertEqual(response.status_code, 200)
         token = client.cookies["csrftoken"].value
         self.assertEqual(client.post(permission_url(self.general), {
-            "csrfmiddlewaretoken": token, "confirm": "yes", "task_grade_permissions_present": "yes",
+            "csrfmiddlewaretoken": token, "confirm": "yes", "granular_permissions_present": "yes", "task_grade_permissions_present": "yes",
         }).status_code, 302)
         self.assertFalse(SupervisorTaskGradePermission.objects.get(supervisor=self.general).enabled)
 
@@ -600,7 +607,7 @@ class TaskGradePermissionLifecycleTests(TestCase):
         self.assertEqual(self.policy.granted_by_id, self.actor.pk)
 
     def test_safe_disable_revokes_positive_and_reactivation_never_restores_it(self):
-        self.assertEqual(self.client.post(reverse("participants:supervisor_delete", kwargs={"pk": self.user.pk}), {"confirm": "yes"}).status_code, 302)
+        self.assertEqual(self.client.post(reverse("participants:supervisor_delete", kwargs={"pk": self.user.pk}), {"granular_permissions_present": "yes", "confirm": "yes"}).status_code, 302)
         self.assert_revoked()
         frozen = self.frozen_policy()
         self.assertEqual(self.edit(active=True).status_code, 302)
@@ -628,17 +635,17 @@ class TaskGradePermissionLifecycleTests(TestCase):
 
     def test_dedicated_general_promotion_revokes_positive_and_repeat_does_not_change_policy(self):
         url = reverse("participants:supervisor_grant_general", kwargs={"pk": self.user.pk})
-        self.assertEqual(self.client.post(url, {"confirm": "yes"}).status_code, 302)
+        self.assertEqual(self.client.post(url, {"granular_permissions_present": "yes", "confirm": "yes"}).status_code, 302)
         self.assert_revoked()
         frozen = self.frozen_policy()
-        self.assertEqual(self.client.post(url, {"confirm": "yes"}).status_code, 302)
+        self.assertEqual(self.client.post(url, {"granular_permissions_present": "yes", "confirm": "yes"}).status_code, 302)
         self.assertEqual(self.frozen_policy(), frozen)
         self.user.refresh_from_db()
         self.assertFalse(can_edit_task_grades(self.user))
 
     def test_conversion_to_limited_revokes_positive_even_when_follow_tasks_is_granted(self):
         url = reverse("participants:supervisor_capabilities", kwargs={"pk": self.user.pk})
-        self.assertEqual(self.client.post(url, {"confirm": "yes", "follow_tasks": "yes"}).status_code, 302)
+        self.assertEqual(self.client.post(url, {"granular_permissions_present": "yes", "confirm": "yes", "view_task_submissions": "yes", "accept_task_submissions": "yes", "reject_task_submissions": "yes"}).status_code, 302)
         self.assert_revoked()
         self.user.refresh_from_db()
         self.assertEqual(self.user.role, Role.LIMITED_SUPERVISOR)
@@ -667,7 +674,7 @@ class TaskGradePermissionLifecycleTests(TestCase):
         SupervisorCapability.objects.create(supervisor=self.user, follow_tasks=True)
         frozen = self.frozen_policy()
         self.assertTrue(can_edit_task_grades(self.user))
-        self.assertEqual(self.client.post(reverse("participants:supervisor_capabilities", kwargs={"pk": self.user.pk}), {"confirm": "yes"}).status_code, 302)
+        self.assertEqual(self.client.post(reverse("participants:supervisor_capabilities", kwargs={"pk": self.user.pk}), {"granular_permissions_present": "yes", "confirm": "yes"}).status_code, 302)
         self.assertEqual(self.frozen_policy(), frozen)
         self.assertFalse(can_edit_task_grades(self.user))
 
@@ -678,9 +685,9 @@ class TaskGradePermissionLifecycleTests(TestCase):
         self.assertEqual(self.frozen_policy(), frozen)
         self.assertEqual(self.edit(active=True).status_code, 302)
         self.assertEqual(self.frozen_policy(), frozen)
-        self.assertEqual(self.client.post(reverse("participants:supervisor_capabilities", kwargs={"pk": self.user.pk}), {"confirm": "yes", "follow_tasks": "yes"}).status_code, 302)
+        self.assertEqual(self.client.post(reverse("participants:supervisor_capabilities", kwargs={"pk": self.user.pk}), {"granular_permissions_present": "yes", "confirm": "yes", "view_task_submissions": "yes", "accept_task_submissions": "yes", "reject_task_submissions": "yes"}).status_code, 302)
         self.assertEqual(self.frozen_policy(), frozen)
-        self.assertEqual(self.client.post(reverse("participants:supervisor_grant_general", kwargs={"pk": self.user.pk}), {"confirm": "yes"}).status_code, 302)
+        self.assertEqual(self.client.post(reverse("participants:supervisor_grant_general", kwargs={"pk": self.user.pk}), {"granular_permissions_present": "yes", "confirm": "yes"}).status_code, 302)
         self.assertEqual(self.frozen_policy(), frozen)
         self.user.refresh_from_db()
         self.assertFalse(can_edit_task_grades(self.user))
@@ -689,7 +696,7 @@ class TaskGradePermissionLifecycleTests(TestCase):
         self.policy.delete()
         self.assertEqual(self.edit(active=False).status_code, 302)
         self.assertEqual(self.edit(active=True).status_code, 302)
-        self.assertEqual(self.client.post(reverse("participants:supervisor_grant_general", kwargs={"pk": self.user.pk}), {"confirm": "yes"}).status_code, 302)
+        self.assertEqual(self.client.post(reverse("participants:supervisor_grant_general", kwargs={"pk": self.user.pk}), {"granular_permissions_present": "yes", "confirm": "yes"}).status_code, 302)
         self.assertFalse(SupervisorTaskGradePermission.objects.filter(supervisor=self.user).exists())
         self.user.refresh_from_db()
         self.assertTrue(can_edit_task_grades(self.user))
@@ -770,6 +777,6 @@ class TaskGradePermissionMigrationTests(TransactionTestCase):
             self.assertFalse(policy._meta.get_field("enabled").default)
             self.assertEqual(policy._meta.get_field("supervisor").remote_field.related_name, "task_grade_permission")
             self.assertEqual(policy._meta.get_field("granted_by").remote_field.related_name, "+")
-            self.assertTrue(can_edit_task_grades(User.objects.get(pk=user.pk)))
+            self.assertFalse(policy.objects.exists())
         finally:
             MigrationExecutor(connection).migrate(latest)

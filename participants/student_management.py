@@ -115,6 +115,9 @@ class StudentManagementListView(LoginRequiredMixin, UserPassesTestMixin, View):
             "navbar_items": build_navbar(actor, "student_management"),
             "can_manage_accounts": role in ACCOUNT_MANAGER_ROLES,
             "can_manage_students": True,
+            "can_add_students": capabilities.can_add_students(actor),
+            "can_edit_students": capabilities.can_edit_students(actor),
+            "can_deactivate_students": capabilities.can_deactivate_students(actor),
             "can_restore_students": role in ACCOUNT_MANAGER_ROLES,
             "can_view_reports": bool(report_check(actor)) if report_check else False,
         })

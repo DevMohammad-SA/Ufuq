@@ -19,13 +19,17 @@
     <form method="post">
       {% csrf_token %}
       {{ form.task_grade_permissions_present }}
+      {{ form.granular_permissions_present }}
+      {% if form.granular_permissions_present.errors %}<div class="permission-errors" role="alert">{{ form.granular_permissions_present.errors }}</div>{% endif %}
       {% if form.task_grade_permissions_present.errors %}<div class="permission-errors" role="alert">{{ form.task_grade_permissions_present.errors }}</div>{% endif %}
       <fieldset class="permission-fields">
         <legend>الصلاحيات الممنوحة</legend>
         <div class="permission-option">
-          <label class="permission-check" for="{{ form.manage_students.id_for_label }}">{{ form.manage_students }}<span>إدارة الطلاب</span></label>
+          <h3>إدارة الطلاب</h3>
+          <label class="permission-check" for="{{ form.add_students.id_for_label }}">{{ form.add_students }}<span>{{ form.add_students.label }}</span></label>{{ form.add_students.errors }}
+          <label class="permission-check" for="{{ form.edit_students.id_for_label }}">{{ form.edit_students }}<span>{{ form.edit_students.label }}</span></label>{{ form.edit_students.errors }}
+          <label class="permission-check" for="{{ form.deactivate_students.id_for_label }}">{{ form.deactivate_students }}<span>{{ form.deactivate_students.label }}</span></label>{{ form.deactivate_students.errors }}
           {% if is_general %}<p class="permission-help">إدارة الطلاب من صلاحيات دوره العام أصلًا؛ لا يغيّر هذا الخيار دوره أو صلاحياته الإدارية.</p>{% else %}<p class="permission-help">إضافة طالب، وتعديل بياناته، وتعطيل حسابه دون حذف سجلاته. مشرف البيئة لطلابه فقط، والمشرف المحدود لجميع البيئات. لا تمنح استيرادًا جماعيًا أو استعادة حساب أو تعديل نقاط.</p>{% endif %}
-          {% if form.manage_students.errors %}<div class="permission-errors" role="alert">{{ form.manage_students.errors }}</div>{% endif %}
         </div>
         <div class="permission-option">
           <label class="permission-check" for="{{ form.view_reports.id_for_label }}">{{ form.view_reports }}<span>الاطلاع على التقارير</span></label>

@@ -7,6 +7,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 
 from accounts.models import Role, User
 from .management_views import AccountManagementView, locked_users, record_management
+from .capabilities import STUDENT_FIELDS
 from .models import (
     Participant, SupervisorCapability, SupervisorReportPermission, SupervisorTaskGradePermission,
 )
@@ -97,18 +98,22 @@ class SupervisorStudentReportsView(AccountManagementView):
 
             changed = False
             if supervisor.role in (Role.GROUP_SUPERVISOR, Role.LIMITED_SUPERVISOR):
-                manage_students = form.cleaned_data["manage_students"]
+                details = {name: form.cleaned_data[name] for name in STUDENT_FIELDS}
                 if capability is None:
-                    if manage_students:
-                        SupervisorCapability.objects.create(
-                            supervisor=supervisor, manage_students=True, granted_by=actor,
-                        )
+                    if any(details.values()):
+                        SupervisorCapability.objects.create(supervisor=supervisor, **details, granted_by=actor)
                         changed = True
-                elif capability.manage_students != manage_students:
-                    capability.manage_students = manage_students
-                    capability.granted_by = actor
-                    capability.save(update_fields=["manage_students", "granted_by", "updated_at"])
-                    changed = True
+                else:
+                    values = dict(details)
+                    if not any(details.values()):
+                        values["manage_students"] = False
+                    changed_fields = [name for name, value in values.items() if getattr(capability, name) != value]
+                    if changed_fields:
+                        for name in changed_fields:
+                            setattr(capability, name, values[name])
+                        capability.granted_by = actor
+                        capability.save(update_fields=[*changed_fields, "granted_by", "updated_at"])
+                        changed = True
 
             view_reports = form.cleaned_data["view_reports"]
             prepare_reports = form.cleaned_data["prepare_reports"]

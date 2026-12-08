@@ -778,6 +778,16 @@ class SupervisorCapability(models.Model):
     manage_store = models.BooleanField(default=False, verbose_name="إدارة المتجر")
     follow_tasks = models.BooleanField(default=False, verbose_name="متابعة وتصحيح المهام")
     manage_students = models.BooleanField(default=False, verbose_name="إدارة الطلاب")
+    view_store_orders = models.BooleanField(null=True, default=None, verbose_name="الاطلاع على طلبات المتجر")
+    manage_store_products = models.BooleanField(null=True, default=None, verbose_name="إدارة منتجات المتجر")
+    complete_store_orders = models.BooleanField(null=True, default=None, verbose_name="إكمال طلبات المتجر")
+    refund_store_orders = models.BooleanField(null=True, default=None, verbose_name="استرجاع طلبات المتجر")
+    view_task_submissions = models.BooleanField(null=True, default=None, verbose_name="الاطلاع على تسليمات المهام")
+    accept_task_submissions = models.BooleanField(null=True, default=None, verbose_name="قبول تسليمات المهام")
+    reject_task_submissions = models.BooleanField(null=True, default=None, verbose_name="رفض تسليمات المهام")
+    add_students = models.BooleanField(null=True, default=None, verbose_name="إضافة الطلاب")
+    edit_students = models.BooleanField(null=True, default=None, verbose_name="تعديل بيانات الطلاب")
+    deactivate_students = models.BooleanField(null=True, default=None, verbose_name="تعطيل حسابات الطلاب")
     granted_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True,
         related_name="+", verbose_name="حدّث الصلاحيات",
@@ -1004,3 +1014,90 @@ class EliteTripNotification(models.Model):
                                    name="elite_trip_notification_kind"),
         ]
         indexes = [models.Index(fields=["nomination", "read_at", "created_at"], name="elite_trip_notification_read")]
+
+
+class SupportTicket(models.Model):
+    """Private support thread; routing follows the owner's CURRENT environment."""
+
+    class Status(models.TextChoices):
+        OPEN = "open", "مفتوحة"
+        IN_PROGRESS = "in_progress", "قيد المعالجة"
+        CLOSED = "closed", "مغلقة"
+
+    participant = models.ForeignKey(
+        Participant, on_delete=models.PROTECT, related_name="support_tickets",
+        verbose_name="صاحب التذكرة",
+    )
+    subject = models.CharField(max_length=150, verbose_name="عنوان السؤال")
+    status = models.CharField(max_length=12, choices=Status.choices,
+                              default=Status.OPEN, verbose_name="حالة التذكرة")
+    version = models.PositiveIntegerField(default=1, verbose_name="نسخة التذكرة")
+    request_nonce = models.UUIDField(unique=True, editable=False, verbose_name="معرّف طلب الإنشاء")
+    payload_sha256 = models.CharField(max_length=64, editable=False, verbose_name="بصمة طلب الإنشاء")
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="وقت الإنشاء")
+    updated_at = models.DateTimeField(auto_now=True, verbose_name="آخر تحديث")
+
+    class Meta:
+        ordering = ["-updated_at", "-pk"]
+        verbose_name = "تذكرة دعم فني خاصة"
+        verbose_name_plural = "تذاكر الدعم الفني الخاصة"
+        constraints = [
+            models.CheckConstraint(condition=models.Q(status__in=["open", "in_progress", "closed"]),
+                                   name="support_ticket_valid_status"),
+            models.CheckConstraint(condition=models.Q(version__gte=1), name="support_ticket_positive_version"),
+        ]
+        indexes = [
+            models.Index(fields=["participant", "status", "updated_at"], name="support_owner_status_updated"),
+            models.Index(fields=["status", "updated_at"], name="support_status_updated"),
+        ]
+
+    def __str__(self):
+        # A private question must never appear in a generic object label/log.
+        return f"تذكرة #{self.pk}"
+
+
+class SupportMessage(models.Model):
+    """Append-only messages and status audits; never expose these via public media."""
+
+    class AuthorKind(models.TextChoices):
+        STUDENT = "student", "الطالب"
+        STAFF = "staff", "فريق الدعم"
+
+    ticket = models.ForeignKey(SupportTicket, on_delete=models.PROTECT,
+                               related_name="messages", verbose_name="التذكرة")
+    author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT,
+                               related_name="support_messages", verbose_name="المرسل")
+    author_kind = models.CharField(max_length=7, choices=AuthorKind.choices, verbose_name="صفة المرسل وقت الإرسال")
+    author_name = models.CharField(max_length=100, blank=True, editable=False, verbose_name="اسم المرسل وقت الإرسال")
+    body = models.TextField(max_length=4000, blank=True, verbose_name="نص الرسالة")
+    image = models.BinaryField(null=True, blank=True, editable=False, verbose_name="صورة خاصة منزوعة البيانات الوصفية")
+    image_size = models.PositiveIntegerField(default=0, editable=False, verbose_name="حجم الصورة بالبايت")
+    image_width = models.PositiveSmallIntegerField(default=0, editable=False, verbose_name="عرض الصورة")
+    image_height = models.PositiveSmallIntegerField(default=0, editable=False, verbose_name="ارتفاع الصورة")
+    # A blank body is permitted only for an explicit staff status audit.
+    is_status_update = models.BooleanField(default=False, editable=False, verbose_name="تحديث الحالة فقط")
+    status_from = models.CharField(max_length=12, choices=SupportTicket.Status.choices,
+                                   blank=True, editable=False, verbose_name="الحالة السابقة")
+    status_to = models.CharField(max_length=12, choices=SupportTicket.Status.choices,
+                                 blank=True, editable=False, verbose_name="الحالة بعد الإجراء")
+    request_nonce = models.UUIDField(unique=True, editable=False, verbose_name="معرّف طلب الرسالة")
+    payload_sha256 = models.CharField(max_length=64, editable=False, verbose_name="بصمة طلب الرسالة")
+    created_at = models.DateTimeField(auto_now_add=True, verbose_name="وقت الإرسال")
+
+    class Meta:
+        ordering = ["created_at", "pk"]
+        verbose_name = "رسالة دعم خاصة"
+        verbose_name_plural = "رسائل الدعم الخاصة"
+        constraints = [
+            models.CheckConstraint(condition=models.Q(author_kind__in=["student", "staff"]),
+                                   name="support_message_valid_author"),
+            models.CheckConstraint(condition=models.Q(status_from__in=["", "open", "in_progress", "closed"]),
+                                   name="support_message_valid_from"),
+            models.CheckConstraint(condition=models.Q(status_to__in=["", "open", "in_progress", "closed"]),
+                                   name="support_message_valid_to"),
+            models.CheckConstraint(condition=models.Q(image_size__lte=2097152), name="support_image_size_limit"),
+        ]
+        indexes = [models.Index(fields=["ticket", "created_at", "id"], name="support_thread_chronological")]
+
+    def __str__(self):
+        return f"رسالة دعم #{self.pk}"

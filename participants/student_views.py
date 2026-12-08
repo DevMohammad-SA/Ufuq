@@ -273,7 +273,7 @@ class StudentDetailView(PrivateReportResponseMixin, LoginRequiredMixin, UserPass
             })
             return context
         participant = self.get_participant()
-        from .capabilities import can_manage_students
+        from .capabilities import can_manage_students, granular_permissions
         from .student_simulation import can_simulate_students
         context["can_simulate_student"] = can_simulate_students(self.request.user) and (
             participant.user.is_active and not participant.user.is_staff
@@ -281,6 +281,7 @@ class StudentDetailView(PrivateReportResponseMixin, LoginRequiredMixin, UserPass
         )
         # Report grants never imply permission to edit participant accounts.
         context["can_manage_students"] = can_manage_students(self.request.user)
+        context.update(granular_permissions(self.request.user))
         context["can_manage_accounts"] = (
             context["can_manage_students"]
             and access["role"] in ("general_supervisor", "superadmin")

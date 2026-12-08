@@ -21,6 +21,8 @@ from accounts.models import Role, User
 from .capabilities import (
     can_follow_tasks, can_manage_store, revoke_capabilities,
     revoke_task_grade_grants, task_grade_edit_users,
+    can_edit_students, GRANULAR_FIELDS, LEGACY_FIELDS, CAPABILITY_LABELS,
+    capability_value, granular_permissions,
 )
 from .management_forms import (
     MANAGED_SUPERVISOR_ROLES, ParticipantEditForm, SupervisorCapabilitiesForm,
@@ -138,7 +140,7 @@ class ParticipantEditView(AccountManagementView):
     template_name = "participants/participant_edit.html"
 
     def test_func(self):
-        return can_manage_students(self.request.user)
+        return can_edit_students(self.request.user)
 
     def participant(self, pk):
         return get_object_or_404(
@@ -176,7 +178,7 @@ class ParticipantEditView(AccountManagementView):
             with transaction.atomic():
                 actor, user = locked_users(
                     request.user.pk, participant.user_id, no_key=True,
-                    actor_check=can_manage_students,
+                    actor_check=can_edit_students,
                 )
                 if user.role != Role.PARTICIPANT or user.is_staff or user.is_superuser:
                     raise PermissionDenied
@@ -256,13 +258,20 @@ class SupervisorListView(AccountManagementView):
             )
             capability = getattr(supervisor, "limited_capabilities", None)
             supervisor.capabilities_labels = []
-            if supervisor.role == Role.LIMITED_SUPERVISOR and capability is not None:
-                if capability.manage_store:
-                    supervisor.capabilities_labels.append("إدارة المتجر")
-                if capability.follow_tasks:
-                    supervisor.capabilities_labels.append("متابعة وتصحيح المهام")
-            if supervisor.is_active and capability is not None and capability.manage_students:
-                supervisor.capabilities_labels.append("إدارة الطلاب")
+            if supervisor.is_active and capability is not None:
+                for name in GRANULAR_FIELDS:
+                    if supervisor.role != Role.LIMITED_SUPERVISOR and name not in (
+                        "add_students", "edit_students", "deactivate_students",
+                    ):
+                        continue
+                    if capability_value(capability, name):
+                        prerequisite = "view_store_orders" if name in (
+                            "complete_store_orders", "refund_store_orders",
+                        ) else "view_task_submissions" if name in (
+                            "accept_task_submissions", "reject_task_submissions",
+                        ) else None
+                        if prerequisite is None or capability_value(capability, prerequisite):
+                            supervisor.capabilities_labels.append(CAPABILITY_LABELS[name])
             policy = getattr(supervisor, "report_permissions", None)
             inherited = supervisor.role in (Role.GROUP_SUPERVISOR, Role.GENERAL_SUPERVISOR)
             supervisor.report_view_allowed = supervisor.is_active and (
@@ -470,12 +479,8 @@ class SupervisorCapabilitiesView(AccountManagementView):
     def get(self, request, pk):
         supervisor = self.target(pk)
         capability = SupervisorCapability.objects.filter(supervisor=supervisor).first()
-        initial = {"manage_store": False, "follow_tasks": False, "manage_students": False}
-        if supervisor.role == Role.LIMITED_SUPERVISOR and capability is not None:
-            initial = {
-                "manage_store": capability.manage_store, "follow_tasks": capability.follow_tasks,
-                "manage_students": capability.manage_students,
-            }
+        initial = {name: capability_value(capability, name) for name in GRANULAR_FIELDS}
+        initial["granular_permissions_present"] = "yes"
         return self.show(SupervisorCapabilitiesForm(initial=initial), supervisor)
 
     def post(self, request, pk):
@@ -495,10 +500,8 @@ class SupervisorCapabilitiesView(AccountManagementView):
             get_object_or_404(capability_supervisors(), pk=supervisor.pk)
             if actor.pk == supervisor.pk:
                 raise PermissionDenied
-            manage_store = form.cleaned_data["manage_store"]
-            follow_tasks = form.cleaned_data["follow_tasks"]
-            manage_students = form.cleaned_data["manage_students"]
-            if not supervisor.is_active and (manage_store or follow_tasks or manage_students):
+            details = {name: form.cleaned_data[name] for name in GRANULAR_FIELDS}
+            if not supervisor.is_active and any(details.values()):
                 form.add_error(None, "لا يمكن منح صلاحيات لحساب معطل؛ يمكن سحب الصلاحيات فقط")
                 return self.show(form, supervisor, status=400)
 
@@ -508,6 +511,7 @@ class SupervisorCapabilitiesView(AccountManagementView):
                 supervisor.save(update_fields=["role"])
                 supervisor.group_set.clear()
                 revoke_review(supervisor, actor)
+                revoke_capabilities(supervisor, actor)
                 from .capabilities import revoke_report_grants
                 revoke_report_grants(supervisor, actor)
                 revoke_task_grade_grants(supervisor, actor)
@@ -517,21 +521,23 @@ class SupervisorCapabilitiesView(AccountManagementView):
             ).first()
             flags_changed = False
             if capability is None:
-                if manage_store or follow_tasks or manage_students:
-                    SupervisorCapability.objects.create(
-                        supervisor=supervisor, manage_store=manage_store,
-                        follow_tasks=follow_tasks, manage_students=manage_students, granted_by=actor,
-                    )
+                if any(details.values()):
+                    SupervisorCapability.objects.create(supervisor=supervisor, **details, granted_by=actor)
                     flags_changed = True
-            elif (capability.manage_store, capability.follow_tasks, capability.manage_students) != (
-                manage_store, follow_tasks, manage_students,
-            ):
-                capability.manage_store = manage_store
-                capability.follow_tasks = follow_tasks
-                capability.manage_students = manage_students
+            else:
+                # New forms persist every unchecked field as an explicit deny.
+                # Never raise the legacy wide flags. A complete withdrawal also
+                # clears them, preventing a later reactivation from inheriting.
+                values = dict(details)
+                if not any(details.values()):
+                    values.update({name: False for name in LEGACY_FIELDS})
+                changed_fields = [name for name, value in values.items() if getattr(capability, name) != value]
+                for name in changed_fields:
+                    setattr(capability, name, values[name])
+                flags_changed = bool(changed_fields)
+            if flags_changed and capability is not None:
                 capability.granted_by = actor
-                capability.save(update_fields=["manage_store", "follow_tasks", "manage_students", "granted_by", "updated_at"])
-                flags_changed = True
+                capability.save(update_fields=[*changed_fields, "granted_by", "updated_at"])
 
             changed = role_changed or flags_changed
             if changed:
@@ -562,6 +568,7 @@ class LimitedSupervisorDashboardView(LoginRequiredMixin, UserPassesTestMixin, Te
         context["navbar_items"] = build_navbar(self.request.user, "home")
         context["can_manage_store"] = can_manage_store(self.request.user)
         context["can_follow_tasks"] = can_follow_tasks(self.request.user)
+        context.update(granular_permissions(self.request.user))
         from .capabilities import can_manage_students, current_report_access
         access = current_report_access(self.request.user)
         context["can_manage_students"] = can_manage_students(self.request.user)

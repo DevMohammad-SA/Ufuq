@@ -78,8 +78,8 @@ def can_review_task_submissions(user):
     role = operational_role(user)
     # LIMITED uses the explicit fresh flag, never legacy group delegation.
     if role == Role.LIMITED_SUPERVISOR:
-        from .capabilities import can_follow_tasks
-        return can_follow_tasks(user)
+        from .capabilities import can_accept_task_submissions, can_reject_task_submissions
+        return can_accept_task_submissions(user) or can_reject_task_submissions(user)
     if role in (Role.GENERAL_SUPERVISOR, Role.SUPERADMIN):
         return True
     return role == Role.GROUP_SUPERVISOR and TaskReviewPermission.objects.filter(
@@ -91,8 +91,8 @@ def scoped_submissions(user):
     role = operational_role(user)
     if role in OPERATIONAL_ROLES:
         return TaskSubmission.objects.filter(participant__in=scoped_participants(user, _role=role))
-    from .capabilities import can_follow_tasks
-    if role == Role.LIMITED_SUPERVISOR and can_follow_tasks(user):
+    from .capabilities import can_view_task_submissions
+    if role == Role.LIMITED_SUPERVISOR and can_view_task_submissions(user):
         return TaskSubmission.objects.filter(participant__user__role=Role.PARTICIPANT)
     return TaskSubmission.objects.none()
 
@@ -100,15 +100,12 @@ def scoped_submissions(user):
 def task_participants(user):
     """Task-only roster; reporting/student profiles keep their separate scope."""
     role = operational_role(user)
-    from .capabilities import can_follow_tasks
-    if role == Role.LIMITED_SUPERVISOR and can_follow_tasks(user):
+    from .capabilities import can_view_task_submissions
+    if role == Role.LIMITED_SUPERVISOR and can_view_task_submissions(user):
         return Participant.objects.filter(user__role=Role.PARTICIPANT)
     return scoped_participants(user, _role=role)
 
 
 def can_view_task_submissions(user):
-    role = operational_role(user)
-    if role in OPERATIONAL_ROLES:
-        return True
-    from .capabilities import can_follow_tasks
-    return role == Role.LIMITED_SUPERVISOR and can_follow_tasks(user)
+    from .capabilities import can_view_task_submissions as check
+    return check(user)

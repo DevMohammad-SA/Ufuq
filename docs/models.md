@@ -50,6 +50,14 @@
 
 ## تطبيق `participants`
 
+### إضافات الصلاحيات والدعم — طلب6ديسمبر2026
+
+الهجرة0031 تضيف عشرة حقول `BooleanField(null=True, default=None)` إلى `SupervisorCapability`: view_store_orders/manage_store_products/complete_store_orders/refund_store_orders، view_task_submissions/accept_task_submissions/reject_task_submissions، add_students/edit_students/deactivate_students. None يرث العلم القديم المناسب، False منع صريح وTrue منح؛ أسماء الحراس ومجال كل فعل في [دليل التفصيل](granular-permissions.md). لا `RunPython` أو تحويل حسابات/منح/أرصدة. الأعلام العامة القديمة باقية للتوافق، والنموذج الجديد يكتب التفاصيل.
+
+`SupportTicket`: participant FK/PROTECT باسمsupport_tickets، subject CharField150، status مفتوحة/قيد المعالجة/مغلقة، version PositiveInteger≥1، request_nonce UUID فريد وpayload_sha256 CharField64، created_at/updated_at. ترتيب-updated_at/-pk وفهرسا الحالة/التحديث والمالك/الحالة/التحديث، وقيدا الحالة والنسخة.
+
+`SupportMessage`: ticket FK/PROTECT باسمmessages، author FK/PROTECT باسمsupport_messages، author_kind طالب/فريق وauthor_name لقطة100، body TextField4000، image BinaryField خاص nullable غير قابل للتحرير وأعدادimage_size/image_width/image_height، request_nonce UUID فريد وبصمة64، created_at، is_status_update وحالتاstatus_from/status_to. ترتيبcreated_at/pk وفهرس التذكرة/الوقت/المعرف، وقيود الصفة والحالات وحد2MiB. اتساق تحديث الحالة والأبعاد والنص يفحص في الخدمة والنموذج. لا يُسجّل النموذجان في الأدمن، ولاimage فيmedia العام. التفاصيل والحدود والنطاق في [الدعم](support.md).
+
 ### `AcademicStage` — `participants/models.py`, كلاس `AcademicStage` (`TextChoices`)
 
 `grade_5`=خامس ابتدائي، `grade_6`=سادس ابتدائي، `grade_7`=أول متوسط،

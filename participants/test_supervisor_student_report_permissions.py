@@ -254,7 +254,11 @@ class SupervisorStudentReportsPermissionViewTests(TestCase):
                 "policies": self.rows(SupervisorReportPermission), "audit": self.rows(LogEntry)}
 
     def save(self, target=None, **flags):
-        return self.client.post(permission_url(target or self.target), {"confirm": "yes", **flags})
+        payload = {"granular_permissions_present": "yes", "confirm": "yes"}
+        if flags.pop("manage_students", None) == "yes":
+            payload.update({name: "yes" for name in ("add_students", "edit_students", "deactivate_students")})
+        payload.update(flags)
+        return self.client.post(permission_url(target or self.target), payload)
 
     def test_get_head_no_writes_and_inherited_initial_including_general_without_policy(self):
         for target in (self.target, self.general, self.limited):
@@ -269,7 +273,7 @@ class SupervisorStudentReportsPermissionViewTests(TestCase):
                     form = response.context["form"]
                     self.assertEqual(form.initial["view_reports"], target.role != Role.LIMITED_SUPERVISOR)
                     self.assertEqual(form.initial["prepare_reports"], target.role != Role.LIMITED_SUPERVISOR)
-                    self.assertEqual(form.fields["manage_students"].disabled, target.role == Role.GENERAL_SUPERVISOR)
+                    self.assertEqual(form.fields["add_students"].disabled, target.role == Role.GENERAL_SUPERVISOR)
                     self.assertEqual(response.context["supervisor"].pk, target.pk)
                     self.assertEqual(response.context["is_general"], target.role == Role.GENERAL_SUPERVISOR)
                     self.assertTrue(response.context["can_grant_permissions"])
@@ -324,11 +328,14 @@ class SupervisorStudentReportsPermissionViewTests(TestCase):
         capability.refresh_from_db()
         self.assertTrue(capability.manage_store)
         self.assertTrue(capability.follow_tasks)
+        self.assertTrue(capability.add_students)
+        self.assertTrue(capability.edit_students)
+        self.assertTrue(capability.deactivate_students)
         self.assertEqual(LogEntry.objects.count(), 1)
         self.assertEqual(self.save().status_code, 302)
         self.assertEqual(self.domain_snapshot(), before)
         capability.refresh_from_db()
-        self.assertFalse(capability.manage_students)
+        self.assertFalse(capability.add_students or capability.edit_students or capability.deactivate_students)
         self.assertTrue(capability.manage_store)
         self.assertTrue(capability.follow_tasks)
         self.assertFalse(can_manage_students(self.target))
@@ -347,6 +354,7 @@ class SupervisorStudentReportsPermissionViewTests(TestCase):
     def test_report_only_save_preserves_capability_row_and_legacy_grant_metadata(self):
         capability = SupervisorCapability.objects.create(
             supervisor=self.target, manage_store=True, follow_tasks=True, granted_by=self.target,
+            add_students=False, edit_students=False, deactivate_students=False,
         )
         before = SupervisorCapability.objects.values().get(pk=capability.pk)
         self.assertEqual(self.save(view_reports="yes").status_code, 302)
@@ -355,7 +363,8 @@ class SupervisorStudentReportsPermissionViewTests(TestCase):
         self.assertEqual(SupervisorCapability.objects.values().get(pk=capability.pk), before)
 
     def test_equal_student_and_report_flags_leave_both_rows_and_audit_untouched(self):
-        SupervisorCapability.objects.create(supervisor=self.target, manage_students=True, granted_by=self.target)
+        SupervisorCapability.objects.create(supervisor=self.target, manage_students=True, granted_by=self.target,
+            add_students=True, edit_students=True, deactivate_students=True)
         SupervisorReportPermission.objects.create(supervisor=self.target, view_reports=True, granted_by=self.target)
         before = self.full_snapshot()
         self.assertEqual(self.save(manage_students="yes", view_reports="yes").status_code, 302)
@@ -403,6 +412,7 @@ class SupervisorStudentReportsPermissionViewTests(TestCase):
             before = self.full_snapshot()
             self.assertEqual(self.save(target, view_reports="yes").status_code, 302)
             self.assertEqual(self.full_snapshot(), before)
+            self.assertFalse(can_manage_students(target))
             self.assertFalse(SupervisorCapability.objects.filter(supervisor=target).exists())
 
     def test_explicit_false_created_even_for_limited_and_repeat_is_exact_noop(self):
@@ -420,7 +430,7 @@ class SupervisorStudentReportsPermissionViewTests(TestCase):
         response = self.client.get(permission_url(self.general))
         self.assertFalse(response.context["form"].initial["view_reports"])
         self.assertFalse(response.context["form"].initial["prepare_reports"])
-        self.assertTrue(response.context["form"].initial["manage_students"])
+        self.assertTrue(response.context["form"].initial["add_students"])
 
     def test_inactive_targets_can_revoke_or_create_false_policy_only(self):
         for target in (self.target, self.general, self.limited):
@@ -458,7 +468,7 @@ class SupervisorStudentReportsPermissionViewTests(TestCase):
 
     def test_every_checkbox_requires_yes_single_and_confirm_cannot_be_querystring(self):
         before = self.full_snapshot()
-        for name in ("manage_students", "view_reports", "prepare_reports", "confirm"):
+        for name in ("add_students", "edit_students", "deactivate_students", "view_reports", "prepare_reports", "granular_permissions_present", "confirm"):
             for value in ("on", "true", "1", "no", "YES", " yes ", "", ["yes", "yes"], ["no", "yes"], ["yes", "no"]):
                 with self.subTest(name=name, value=value):
                     payload = {"confirm": "yes", "view_reports": "yes", name: value}
@@ -467,6 +477,13 @@ class SupervisorStudentReportsPermissionViewTests(TestCase):
                     self.assertIn(name, response.context["form"].errors)
                     self.assertEqual(self.full_snapshot(), before)
         self.assertEqual(self.client.post(permission_url(self.target) + "?confirm=yes", {}).status_code, 400)
+        self.assertEqual(self.full_snapshot(), before)
+
+    def test_post_without_granular_marker_is_rejected_without_writes(self):
+        before = self.full_snapshot()
+        response = self.client.post(permission_url(self.target), {"confirm": "yes", "view_reports": "yes"})
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("granular_permissions_present", response.context["form"].errors)
         self.assertEqual(self.full_snapshot(), before)
 
     def test_csrf_rejects_no_invalid_and_accepts_get_cookie_token(self):
@@ -480,7 +497,7 @@ class SupervisorStudentReportsPermissionViewTests(TestCase):
         self.assertIn('name="csrfmiddlewaretoken"', response.content.decode())
         self.assertEqual(client.post(permission_url(self.target), {"confirm": "yes", "csrfmiddlewaretoken": "x" * 64}).status_code, 403)
         self.assertEqual(self.full_snapshot(), before)
-        self.assertEqual(client.post(permission_url(self.target), {"confirm": "yes", "csrfmiddlewaretoken": token}).status_code, 302)
+        self.assertEqual(client.post(permission_url(self.target), {"granular_permissions_present": "yes", "confirm": "yes", "csrfmiddlewaretoken": token}).status_code, 302)
 
     def test_real_change_audit_fields_actor_and_no_sensitive_payload(self):
         self.assertEqual(self.save(view_reports="yes").status_code, 302)
@@ -603,15 +620,16 @@ class SupervisorStudentReportsPermissionViewTests(TestCase):
     def test_form_native_controls_yes_and_only_declared_permission_fields(self):
         form = SupervisorStudentReportsForm(supervisor=self.general)
         self.assertEqual(set(form.fields), {
-            "manage_students", "view_reports", "prepare_reports", "edit_task_grades",
-            "task_grade_permissions_present", "confirm",
+            "granular_permissions_present", "add_students", "edit_students", "deactivate_students",
+            "view_reports", "prepare_reports", "edit_task_grades", "task_grade_permissions_present", "confirm",
         })
-        for name in ("manage_students", "view_reports", "prepare_reports", "edit_task_grades", "confirm"):
+        for name in ("add_students", "edit_students", "deactivate_students", "view_reports", "prepare_reports", "edit_task_grades", "confirm"):
             self.assertEqual(form.fields[name].widget.attrs["value"], "yes")
+        self.assertEqual(form.initial["granular_permissions_present"], "yes")
         self.assertEqual(form.initial["task_grade_permissions_present"], "yes")
         self.assertFalse(form.fields["task_grade_permissions_present"].required)
         self.assertIn('type="hidden"', str(form["task_grade_permissions_present"]))
-        self.assertTrue(form.fields["manage_students"].disabled)
+        self.assertTrue(form.fields["add_students"].disabled)
         self.assertTrue(form.fields["confirm"].required)
         self.assertIn('type="checkbox"', str(form["view_reports"]))
         # Also exercise strict validation with a plain mapping, not QueryDict.
@@ -642,7 +660,9 @@ class SupervisorStudentReportMigrationTests(TransactionTestCase):
             executor = MigrationExecutor(connection)
             executor.migrate(migrate_to)
             self.assertEqual(User.objects.values().get(pk=user.pk), old_user_snapshot)
-            self.assertEqual(SupervisorCapability.objects.values().get(pk=capability.pk), {
+            new_apps = MigrationExecutor(connection).loader.project_state(migrate_to).apps
+            NewCapability = new_apps.get_model("participants", "SupervisorCapability")
+            self.assertEqual(NewCapability.objects.values().get(pk=capability.pk), {
                 **old_flag_snapshot, "manage_students": False,
             })
             self.assertFalse(SupervisorReportPermission.objects.exists())

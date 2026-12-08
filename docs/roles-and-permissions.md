@@ -26,6 +26,8 @@
 > راجع [صلاحيات الطلاب والتقارير](student-report-permissions.md) للتفويض دون
 > تغيير الدور، ونطاق البيئة، والفصل بين العرض وإعداد الملفات وبين الإدارة.
 
+منذ طلب6ديسمبر2026 صارت أذونات المحدود عشرة تفاصيل: عرض طلبات/إدارة منتجات/إكمال/استرجاع، وعرض تسليمات/قبول/رفض، وإضافة/تحرير/تعطيل طلاب. None يرث العلم القديم، False يمنع الفعل. التقارير والتقييم مستقلان؛ تعديل التقييم للمحدود يحتاج الاطلاع والقبول أو الرفض مع السياسة المفعلة. الدعم للطالب العادي النشط صاحب التذكرة وللعام ولكل مشرفي بيئته الحالية فقط، لا النظام أو المحدود. [التفصيل](granular-permissions.md) و[الدعم](support.md) المرجعان الحاليان بدل وصف الأعلام الواسعة التاريخي أدناه.
+
 ## كيف يسجّل كل دور دخوله
 
 | الدور | صفحة الدخول | الحقول | آلية المصادقة |
@@ -45,7 +47,7 @@
 
 ## مصفوفة الصلاحيات لكل View (من `test_func()` الفعلية)
 
-كل الـ Views المحمية تستخدم `UserPassesTestMixin` مع `test_func()`. الجدول
+غالبية الـ Views المحمية تستخدم `UserPassesTestMixin` مع `test_func()`؛ الدعم يعيد قراءة الفاعل والنطاق فيdispatch وخدماته. الجدول
 التالي مستخرج حرفيًا من `participants/views.py` و`accounts/views.py` الحاليَّين:
 
 ### تطبيق `participants`
@@ -53,6 +55,8 @@
 | View | المسار (`name`) | `test_func()` — من يُسمح له |
 |------|------------------|------------------------------|
 | `HomeView` | `home` (في `config/urls.py`) | **عام** — `TemplateView` بلا أي mixin؛ صفحة الهبوط لا تتطلب دخولًا |
+| `SupportTicketListView/DetailView/ImageView` | `support_list/support_detail/support_image` | طالب عادي نشط خاصته، عام نشط كل التذاكر، بيئة نشطة طلاب إسناداتها الحالية فقط. النطاق حاضر في استعلام النص/الصورة نفسه قبل المحتوى، وكل استجابة خاصة. |
+| `SupportTicketNewView` | `support_new` | الطالب العادي النشط فقط، مع صورة اختيارية محفوظة خاصًا؛ المشرف يرد/يحدث الحالة في التذكرة لا ينشئ باسم طالب. المحاكاة GET/HEAD فقط. |
 | `StudentSimulationListView` / `StudentSimulationView` | `student_simulation_list` / `student_simulation_start` / `student_simulation` | المشرف العام النشط فقط، مستقل عن منح التقارير؛ هدف طالب عادي نشط غير إداري. GET/HEAD لمنافذ قراءة صريحة، بكل ملكية الطالب ودون تغيير الدخول أو حفظ عمليات. [التفاصيل](student-simulation.md) |
 | `ParticipantDashboardView` | `dashboard` | `role == PARTICIPANT` و`is_active=True` — تعرض بيانات الطالب وترتيبه فقط، وترفض أدوار المشرفين قبل تحميل سياق المشارك |
 | `SupervisorDashboardView` | `supervisor_dashboard` | `role in (GROUP_SUPERVISOR, GENERAL_SUPERVISOR, SUPERADMIN)`؛ مشرف البيئة مقيد ببيئاته المسندة والبقية يختارون أي بيئة |
@@ -64,35 +68,29 @@
 | `WeeklyActivityAttendanceView` **(جديد)** | `weekly_activity_attendance` | `role in (GROUP_SUPERVISOR, GENERAL_SUPERVISOR, SUPERADMIN)` |
 | `EliteTripAttendanceView` **(جديد)** | `elite_trip_attendance` | `is_active=True` و`role in (GROUP_SUPERVISOR, GENERAL_SUPERVISOR)` فقط؛ مشرف البيئة في بيئاته المسندة، والمشرف العام في كل البيئات، وحفظ بيانات/إحصاء بلا نقاط |
 | `ParticipantImportView` | `import_participants` | `role in (GENERAL_SUPERVISOR, SUPERADMIN)` |
-| `AddParticipantView` **(جديد)** | `add_participant` | `role in (GENERAL_SUPERVISOR, SUPERADMIN)` — **لا** يشمل `GROUP_SUPERVISOR` (راجع الملاحظة أدناه) |
+| `AddParticipantView` | `add_participant` | `can_add_students` فعلي: العام/النظام أو تفويض الإضافة للبيئة ضمن إسنادها أو المحدود بكل البيئات، بعد قفل الحساب والتحقق من البيئة |
 | `GeneralSupervisorDashboardView` | `general_supervisor_dashboard` | `role in (GENERAL_SUPERVISOR, SUPERADMIN)`؛ مدخل المقارنة البيانية لمركز التقارير يظهر للعام النشط فقط ولا يمنح النظام صلاحية المركز |
 | `PointsSnapshotHistoryView` | `points_snapshot_history` | `role in (GENERAL_SUPERVISOR, SUPERADMIN)` |
 | `ExtraPointsView` **(جديد)** | `extra_points` | `role in (GENERAL_SUPERVISOR, SUPERADMIN)` |
 | `PointsLedgerView` **(جديد)** | `points_ledger` | `role in (GROUP_SUPERVISOR, GENERAL_SUPERVISOR, SUPERADMIN)` |
 | `ParticipantsDataView` | `participants_data` | `role in (GROUP_SUPERVISOR, GENERAL_SUPERVISOR, SUPERADMIN)` |
 | `ParticipantsDataPDFExportView` | `participants_data_pdf` | `role in (GROUP_SUPERVISOR, GENERAL_SUPERVISOR, SUPERADMIN)` |
-| `ParticipantEditView` | `participant_edit` | `role in (GENERAL_SUPERVISOR, SUPERADMIN)`؛ الهدف مشارك فعلي غير ذي امتيازات أدمن فقط |
-| `ParticipantDeleteView` | `participant_delete` | `role in (GENERAL_SUPERVISOR, SUPERADMIN)`؛ تأكيد `GET` ثم `POST confirm=yes` فقط، والهدف حساب مشارك نشط غير ذي امتيازات |
+| `ParticipantEditView` | `participant_edit` | `can_edit_students` فعلي وفق النطاق؛ الهدف مشارك عادي فقط، بلا كلمة مرور أو أرصدة أو دور |
+| `ParticipantDeleteView` | `participant_delete` | `can_deactivate_students` فعلي وفق النطاق؛ تأكيد `GET` ثم `POST confirm=yes` فقط، والهدف حساب مشارك نشط عادي |
 | `ParticipantRestoreView` | `participant_restore` | `role in (GENERAL_SUPERVISOR, SUPERADMIN)`؛ تأكيد `GET` ثم `POST confirm=yes` فقط، والهدف حساب مشارك معطّل غير ذي امتيازات |
 | `SupervisorListView` | `supervisor_list` | `role in (GENERAL_SUPERVISOR, SUPERADMIN)`؛ للحسابات النشطة فقط |
 | `SupervisorFormView` | `supervisor_add` / `supervisor_edit` | `role in (GENERAL_SUPERVISOR, SUPERADMIN)`؛ هدف التعديل مشرف بيئة/عام غير موظف وغير أدمن ولا يملك صف `Participant` |
 | `SupervisorDeleteView` | `supervisor_delete` | `role in (GENERAL_SUPERVISOR, SUPERADMIN)`؛ لا يقبل حذف الحساب الذاتي، وينفّذ تعطيلًا ناعمًا مؤكدًا بدل حذف الصف |
-| `WeeklyTaskReviewView` | `weekly_task_review` | أدوار البيئة/العام/النظام النشطة، أو المحدود النشط ذو `follow_tasks=True` للمعاينة والقبول والرفض، والتعديل/التميز اللاحق بإذن مستقل إضافي فقط. فلتر الحالة لا يوسّع نطاق البيئة. القبول والرفض من المحدود يعيدان فحص الإذن تحت قفل الحساب؛ بقية POST مرفوضة. قبول/رفض/إعادة تسليم البيئة ما زالت تتطلب التفويض، والإنشاء والتفعيل والتعديل للعام/النظام |
+| `WeeklyTaskReviewView` | `weekly_task_review` | أدوار البيئة/العام/النظام النشطة أو المحدود ذوview_task_submissions فعلي. قبول/رفض كل بإذنه الخاص وتحت القفل، والتقييم/التميز بإذن مستقل إضافي. عرض فقط ليس تصحيحًا. نطاق البيئة والتفويض القديم باقٍ، وإنشاء/تعديل/تفعيل المهام وإعادة الفتح للعام/النظام |
 | `TaskReviewPermissionsView` **(غير موسوم بعد)** | `task_review_permissions` | `role == GENERAL_SUPERVISOR` فقط — يمنح أو يسحب تفويض مشرف البيئة |
 | `TaskSubmissionView` | `task_submission` | `role == PARTICIPANT` و`is_active=True`؛ الحالية وأرشيف تسليماته ومعاينتها من صاحب الحساب فقط. يقبل الرفع لمهمة نشطة ضمن موعدها، أو إعادة فتح إدارية صريحة لنفس التسليم بعد الموعد؛ الأرشيف لا يفتح الرفع. راجع [`weekly-tasks.md`](weekly-tasks.md) |
 | `TasksArchiveView` | `tasks_archive` | `role in (GENERAL_SUPERVISOR, SUPERADMIN)` |
 | `StoreView` | `store` | `role == PARTICIPANT` |
-| `StoreManagementView` | `store_management` | أدوار البيئة/العام/النظام النشطة، أو المحدود النشط ذو `manage_store=True`. البيئة اطلاع في بيئاتها فقط؛ العام/النظام أو إدارة المتجر المحددة يعالجون المنتجات والطلبات. كل POST يعيد فحص الحساب والإذن تحت قفل قبل الكتابة |
+| `StoreManagementView` | `store_management` | أدوار البيئة/العام/النظام أو المحدود النشط ذو عرض الطلبات أو إدارة المنتجات فعليًا. المنتجات فقط لا تحمل طلبات الطلاب؛ الإكمال/الاسترجاع يحتاجان إذنهما مع الاطلاع وتحققًا بعد القفل. البيئة اطلاع ضمن إسنادها فقط |
 | `SupervisorCapabilitiesView` | `supervisor_capabilities` | المشرف العام النشط فقط؛ يضبط الصلاحيات المحددة للهدف المؤهل بعد التأكيد والتحقق تحت القفل، ولا يستهدف العام/النظام/الذات/superuser/ملف مشارك |
 | `LimitedSupervisorDashboardView` | `limited_supervisor_dashboard` | المشرف المحدود النشط فقط؛ بداية خاصة بلا بيانات طلاب، حتى لو لم تُمنح له أي صلاحية |
 
-> **⚠️ ملاحظة على `AddParticipantView`:** الدالة الداخلية `get_locked_group()`
-> فيها لا تزال تتحقق من `role == GROUP_SUPERVISOR` وتُرجع بيئته المقفلة في
-> هذه الحالة — لكن `test_func()` يستبعد `GROUP_SUPERVISOR` بالكامل من الوصول
-> لهذا الـ View أصلًا (تم سحب هذه الصلاحية عنه بحسب `CHANGELOG.md`، الإصدار
-> 1.1.0). فرع `GROUP_SUPERVISOR` داخل `get_locked_group()` أصبح **كودًا لا
-> يُنفَّذ عمليًا أبدًا** (dead branch) بعد ذلك التقييد — لا خطر أمني منه، لكنه
-> بقايا لم تُنظَّف. راجع [`known-limitations.md`](known-limitations.md).
+> فرع البيئة في الإضافة يعمل عند منحadd_students صراحة، ضمن بيئاتها المسندة؛ لم يعد الفرع الميت السابق. مجرد دور البيئة أو التقرير لا يمنح الإضافة.
 
 > **ملاحظة على `ExtraPointsView`:** رغم أن `test_func()` يقصرها على
 > `GENERAL_SUPERVISOR`/`SUPERADMIN`، تحتوي طريقة `get_participant_queryset()`

@@ -208,7 +208,7 @@ th.sortable:not(.sort-asc):not(.sort-desc) .sort-arrow:after{content:"▲▼"}
               <th class="sortable num-col" data-sort="number" data-col="9" data-sort-key="meetings_attended" tabindex="0" aria-sort="none">مرات حضور اللقاء<span class="sort-arrow" aria-hidden="true"></span></th>
               <th>رقم جوال المشارك</th>
               <th>رقم جوال ولي الأمر</th>
-              {% if can_manage_accounts %}<th>إجراء</th>{% endif %}
+              {% if can_manage_accounts or can_edit_students or can_deactivate_students %}<th>إجراء</th>{% endif %}
             </tr>
           </thead>
           <tbody id="roster-body">
@@ -226,16 +226,16 @@ th.sortable:not(.sort-asc):not(.sort-desc) .sort-arrow:after{content:"▲▼"}
                 <td class="num-cell">{{ participant.meetings_attended }}</td>
                 <td>{{ participant.phone|default:"—" }}</td>
                 <td>{{ participant.guardian_phone|default:"—" }}</td>
-                {% if can_manage_accounts %}
+                {% if can_manage_accounts or can_edit_students or can_deactivate_students %}
                   <td>
                     <div class="roster-actions">
                       {% if participant.user.is_active %}
-                        <a class="roster-edit-link" href="{% url 'participants:participant_edit' pk=participant.pk %}">تعديل</a>
-                        <a class="roster-edit-link roster-delete-link" href="{% url 'participants:participant_delete' pk=participant.pk %}">أرشفة</a>
+                        {% if can_edit_students %}<a class="roster-edit-link" href="{% url 'participants:participant_edit' pk=participant.pk %}">تعديل</a>{% endif %}
+                        {% if can_deactivate_students %}<a class="roster-edit-link roster-delete-link" href="{% url 'participants:participant_delete' pk=participant.pk %}">أرشفة</a>{% endif %}
                         {% if can_simulate_students and not participant.user.is_staff and not participant.user.is_superuser %}<a class="roster-edit-link" href="{% url 'participants:student_simulation_start' student_pk=participant.pk %}">محاكاة الحساب</a>{% endif %}
                       {% else %}
                         <a class="roster-edit-link" href="{% url 'participants:student_detail' pk=participant.pk %}">التفاصيل</a>
-                        <a class="roster-edit-link roster-restore-link" href="{% url 'participants:participant_restore' pk=participant.pk %}">إعادة تفعيل</a>
+                        {% if can_manage_accounts %}<a class="roster-edit-link roster-restore-link" href="{% url 'participants:participant_restore' pk=participant.pk %}">إعادة تفعيل</a>{% endif %}
                       {% endif %}
                     </div>
                   </td>

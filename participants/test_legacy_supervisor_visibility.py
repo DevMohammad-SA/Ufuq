@@ -357,7 +357,9 @@ class LegacySupervisorVisibilityTests(LegacySupervisorBase):
             )]
             self.assertEqual(writes, [], "Listing must not normalize flags or mutate legacy rows")
         self.assertLessEqual(len(large_queries), len(small_queries) + 1)
-        self.assertLessEqual(len(large_queries), 12, "Avoid per-row Participant/group queries")
+        # Support nav adds two fresh constant queries; the separate add-student
+        # navigation guard adds one. The small/large N+1 bound is unchanged.
+        self.assertLessEqual(len(large_queries), 15, "Avoid per-row Participant/group queries")
         self.assertContains(response, self.group.name)
         self.assertContains(response, self.other_group.name)
         self.assertEqual(self.snapshot(), before)

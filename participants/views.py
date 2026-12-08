@@ -161,6 +161,13 @@ ICON_ADD_PARTICIPANT = (
     '<path d="M18 8v6"/><path d="M15 11h6"/></svg>'
 )
 
+ICON_SUPPORT = (
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" '
+    'stroke-linecap="round" stroke-linejoin="round" width="20" height="20">'
+    '<path d="M4 13v-1a8 8 0 0 1 16 0v1"/><rect x="3" y="12" width="4" height="7" rx="2"/>'
+    '<rect x="17" y="12" width="4" height="7" rx="2"/><path d="M19 19c0 2-3 2-7 2"/></svg>'
+)
+
 
 def store_orders_for_user(user):
     """Scope both order tables and badges without trusting request filters."""
@@ -169,8 +176,8 @@ def store_orders_for_user(user):
     if role in (Role.GENERAL_SUPERVISOR, Role.SUPERADMIN):
         return StoreOrder.objects.all()
     if role == Role.LIMITED_SUPERVISOR:
-        from .capabilities import can_manage_store
-        if can_manage_store(user):
+        from .capabilities import can_view_store_orders
+        if can_view_store_orders(user):
             return StoreOrder.objects.all()
         return StoreOrder.objects.none()
     if role == Role.GROUP_SUPERVISOR:
@@ -207,13 +214,13 @@ def get_notification_counts(user):
         ).count()
 
     elif user.role == Role.LIMITED_SUPERVISOR:
-        from .capabilities import can_follow_tasks, can_manage_store
+        from .capabilities import can_follow_tasks, can_view_store_orders
         if can_follow_tasks(user):
             counts["tasks"] = TaskSubmission.objects.filter(
                 participant__user__role=Role.PARTICIPANT,
                 status=TaskSubmission.Status.PENDING,
             ).count()
-        if can_manage_store(user):
+        if can_view_store_orders(user):
             counts["store_management"] = store_orders_for_user(user).filter(
                 status=StoreOrder.Status.PENDING,
             ).count()
@@ -282,6 +289,11 @@ def build_navbar(user, active_key):
     merges consecutive runs.
     """
     counts = get_notification_counts(user)
+    from .support import support_nav_state
+    support_state = support_nav_state(user) if user.role in (
+        Role.PARTICIPANT, Role.GENERAL_SUPERVISOR, Role.GROUP_SUPERVISOR,
+    ) else {"enabled": False, "count": 0}
+    counts["support"] = support_state["count"]
     if user.role == Role.PARTICIPANT:
         # Keep the original three bottom-bar primaries. Trip invitations are
         # a secondary entry in the same label-less main group; the shared shell
@@ -512,19 +524,24 @@ def build_navbar(user, active_key):
             ),
         ]
 
+    if support_state["enabled"] and user.role == Role.PARTICIPANT:
+        entries.append(("support", "الدعم الفني", "participants:support_list", ICON_SUPPORT, "main", False))
+
     if user.role != Role.PARTICIPANT:
-        from .capabilities import can_manage_students, current_report_access
+        from .capabilities import can_manage_students, can_add_students, current_report_access
 
         report_access = current_report_access(user)
         if not report_access["can_view"]:
             entries = [entry for entry in entries if entry[0] != "data"]
         student_entries = []
+        if support_state["enabled"]:
+            student_entries.append(("support", "الدعم الفني", "participants:support_list", ICON_SUPPORT, "students", False))
         if can_manage_students(user):
             student_entries.append((
                 "student_management", "إدارة الطلاب", "participants:student_management",
                 ICON_DATA, "students", False,
             ))
-            if not any(entry[0] == "add_participant" for entry in entries):
+            if can_add_students(user) and not any(entry[0] == "add_participant" for entry in entries):
                 student_entries.append((
                     "add_participant", "إضافة طالب", "participants:add_participant",
                     ICON_ADD_PARTICIPANT, "students", False,
@@ -1762,8 +1779,8 @@ class AddParticipantView(LoginRequiredMixin, UserPassesTestMixin, FormView):
         return reverse("accounts:login_supervisor")
 
     def test_func(self):
-        from .capabilities import can_manage_students
-        return can_manage_students(self.request.user)
+        from .capabilities import can_add_students
+        return can_add_students(self.request.user)
 
     def get_form_kwargs(self):
         from .student_management import student_management_groups
@@ -1779,9 +1796,9 @@ class AddParticipantView(LoginRequiredMixin, UserPassesTestMixin, FormView):
 
     @transaction.atomic
     def post(self, request, *args, **kwargs):
-        from .capabilities import can_manage_students
+        from .capabilities import can_add_students
         actor = User.objects.select_for_update(no_key=True).filter(pk=request.user.pk).first()
-        if actor is None or not can_manage_students(actor):
+        if actor is None or actor.role != request.user.role or not can_add_students(actor):
             raise PermissionDenied
         request.user = actor
         return super().post(request, *args, **kwargs)
@@ -2229,9 +2246,10 @@ class ParticipantsDataView(PrivateReportResponseMixin, LoginRequiredMixin, UserP
         )
         context["navbar_items"] = build_navbar(self.request.user, "data")
         from .management_views import can_manage_accounts
-        from .capabilities import can_manage_students, can_prepare_reports
+        from .capabilities import can_manage_students, can_prepare_reports, granular_permissions
         context["can_manage_accounts"] = can_manage_accounts(self.request.user)
         context["can_manage_students"] = can_manage_students(self.request.user)
+        context.update(granular_permissions(self.request.user))
         context["can_prepare_reports"] = can_prepare_reports(self.request.user)
         from .student_simulation import can_simulate_students
         context["can_simulate_students"] = can_simulate_students(self.request.user)
@@ -2349,6 +2367,9 @@ class WeeklyTaskReviewView(LoginRequiredMixin, UserPassesTestMixin, TemplateView
         context["can_manage_tasks"] = can_manage_tasks(self.request.user)
         context["can_review_submissions"] = can_review_task_submissions(self.request.user)
         context["can_return_submissions"] = not limited and context["can_review_submissions"]
+        from .capabilities import can_accept_task_submissions, can_reject_task_submissions
+        context["can_accept_submissions"] = can_accept_task_submissions(self.request.user)
+        context["can_reject_submissions"] = can_reject_task_submissions(self.request.user)
         from .task_grading import can_revise_grades
         context["can_revise_grades"] = can_revise_grades(self.request.user)
         status_options = (
@@ -2485,24 +2506,48 @@ class WeeklyTaskReviewView(LoginRequiredMixin, UserPassesTestMixin, TemplateView
             actor = User.objects.select_for_update(no_key=True).get(pk=request.user.pk)
             if not actor.is_active or actor.role != request.user.role:
                 raise PermissionDenied("لم تعد صلاحية مراجعة المهام متاحة لهذا الحساب.")
-            if actor.role == Role.LIMITED_SUPERVISOR:
-                from .capabilities import can_follow_tasks
-                if not can_follow_tasks(actor):
-                    raise PermissionDenied("لم تعد صلاحية متابعة وتصحيح المهام متاحة لك.")
+            from .capabilities import can_follow_tasks
+            if actor.role == Role.LIMITED_SUPERVISOR and not can_follow_tasks(actor):
+                raise PermissionDenied("لم تعد صلاحية الاطلاع على تسليمات المهام متاحة لك.")
+            action = request.POST.get("action")
             request.user = actor
+            try:
+                self.require_action(actor, action)
+            except PermissionDenied:
+                if actor.role == Role.GROUP_SUPERVISOR and action in ("accept", "reject", "return_for_revision"):
+                    messages.error(request, "لم يُحفظ القرار: التصحيح غير مفعّل لك من المشرف العام أو أُلغي تفويضك. يمكنك المعاينة فقط.")
+                    return self.render_to_response(self.get_context_data(), status=403)
+                raise
             return self._post_authorized(request, *args, **kwargs)
 
+    def require_action(self, actor, action):
+        from .access import can_view_task_submissions, can_manage_tasks, can_review_task_submissions
+        from .capabilities import can_accept_task_submissions, can_reject_task_submissions
+        if not can_view_task_submissions(actor):
+            raise PermissionDenied("لم تعد صلاحية الاطلاع على تسليمات المهام متاحة لك.")
+        if action in ("revise_grade", "cancel_grade", "set_featured"):
+            from .task_grading import can_revise_grades
+            allowed = can_revise_grades(actor)
+        elif action == "accept":
+            allowed = can_accept_task_submissions(actor)
+        elif action == "reject":
+            allowed = can_reject_task_submissions(actor)
+        elif action == "return_for_revision":
+            allowed = actor.role != Role.LIMITED_SUPERVISOR and can_review_task_submissions(actor)
+        else:
+            allowed = can_manage_tasks(actor)
+        if not allowed:
+            raise PermissionDenied("ليست لديك صلاحية هذا الإجراء على المهام.")
+
     def _post_authorized(self, request, *args, **kwargs):
-        from .capabilities import can_follow_tasks
         from django.db import connection
         if not connection.in_atomic_block or not request.user.is_authenticated:
             raise PermissionDenied
         limited = request.user.role == Role.LIMITED_SUPERVISOR
         # Recheck inside the transaction, even for callers of this private
         # helper. The authenticated POST retains the actor lock until commit.
-        if limited and not can_follow_tasks(request.user):
-            raise PermissionDenied("لم تعد صلاحية متابعة وتصحيح المهام متاحة لك.")
         action = request.POST.get("action")
+        self.require_action(request.user, action)
         grade_actions = ("revise_grade", "cancel_grade", "set_featured")
         if action in grade_actions:
             from .task_grading import can_revise_grades
@@ -2992,18 +3037,25 @@ class StoreManagementView(LoginRequiredMixin, UserPassesTestMixin, TemplateView)
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        orders = store_orders_for_user(self.request.user).select_related(
-            "participant__user", "participant__group", "product"
+        from .capabilities import (
+            can_view_store_orders, can_manage_store_products,
+            can_complete_store_orders, can_refund_store_orders,
         )
-        context["pending_orders"] = orders.filter(
-            status=StoreOrder.Status.PENDING
-        )
-        context["all_orders"] = orders
+        context["can_view_store_orders"] = can_view_store_orders(self.request.user)
+        context["can_manage_store_products"] = can_manage_store_products(self.request.user)
+        context["can_complete_store_orders"] = can_complete_store_orders(self.request.user)
+        context["can_refund_store_orders"] = can_refund_store_orders(self.request.user)
+        if context["can_view_store_orders"]:
+            orders = store_orders_for_user(self.request.user).select_related(
+                "participant__user", "participant__group", "product"
+            )
+            context["pending_orders"] = orders.filter(status=StoreOrder.Status.PENDING)
+            context["all_orders"] = orders
         context["can_manage_store"] = self.can_manage_store()
         context["navbar_items"] = build_navbar(self.request.user, "store_management")
         # Group supervisors never load administrative product forms or honor
         # ?edit=, even if an edit URL is supplied directly.
-        if not context["can_manage_store"]:
+        if not context["can_manage_store_products"]:
             return context
 
         # Product management section (added on top of the orders view). The
@@ -3028,20 +3080,37 @@ class StoreManagementView(LoginRequiredMixin, UserPassesTestMixin, TemplateView)
         return context
 
     def post(self, request, *args, **kwargs):
-        from .capabilities import can_manage_store
-
         # Use the same User-first lock order as capability grants/revocations.
         # A previously opened page (or a cached user/relation) cannot authorize
         # any write after a revocation, role change, or account deactivation.
         with transaction.atomic():
             actor = User.objects.select_for_update(no_key=True).get(pk=request.user.pk)
-            if not can_manage_store(actor):
+            if actor.role != request.user.role:
                 raise PermissionDenied("ليست لديك صلاحية إدارة المتجر.")
+            self.require_action(actor, request.POST.get("action"))
             request.user = actor
             return self._post_authorized(request, *args, **kwargs)
 
+    def require_action(self, actor, action):
+        from .capabilities import (
+            can_manage_store_products, can_complete_store_orders, can_refund_store_orders,
+        )
+        check = {
+            "add_product": can_manage_store_products,
+            "edit_product": can_manage_store_products,
+            "delete_product": can_manage_store_products,
+            "complete": can_complete_store_orders,
+            "refund": can_refund_store_orders,
+        }.get(action)
+        if check is None or not check(actor):
+            raise PermissionDenied("ليست لديك صلاحية هذا الإجراء في المتجر.")
+
     def _post_authorized(self, request, *args, **kwargs):
+        from django.db import connection
+        if not connection.in_atomic_block or not request.user.is_authenticated:
+            raise PermissionDenied
         action = request.POST.get("action")
+        self.require_action(request.user, action)
 
         # --- Product management actions (add / edit / delete) ---------------
         # These are wholly independent of the complete/refund order handling

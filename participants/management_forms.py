@@ -154,33 +154,48 @@ class SupervisorManagementForm(forms.Form):
 class SupervisorCapabilitiesForm(forms.Form):
     """Independent delegations; privileged User fields are never accepted."""
 
-    manage_store = forms.BooleanField(
-        label="إدارة المتجر", required=False,
-        widget=forms.CheckboxInput(attrs={"value": "yes"}),
-    )
-    follow_tasks = forms.BooleanField(
-        label="متابعة وتصحيح المهام", required=False,
-        widget=forms.CheckboxInput(attrs={"value": "yes"}),
-    )
-    manage_students = forms.BooleanField(
-        label="إدارة الطلاب", required=False,
-        widget=forms.CheckboxInput(attrs={"value": "yes"}),
+    granular_permissions_present = forms.ChoiceField(
+        choices=[("yes", "نموذج الصلاحيات التفصيلية")], initial="yes",
+        widget=forms.HiddenInput,
     )
     confirm = forms.BooleanField(
         label="أؤكد حفظ الصلاحيات المحددة لهذا المشرف", required=True,
         widget=forms.CheckboxInput(attrs={"value": "yes"}),
     )
 
+    def __init__(self, *args, **kwargs):
+        from .capabilities import GRANULAR_FIELDS, CAPABILITY_LABELS
+        super().__init__(*args, **kwargs)
+        for name in GRANULAR_FIELDS:
+            self.fields[name] = forms.BooleanField(
+                label=CAPABILITY_LABELS[name], required=False,
+                widget=forms.CheckboxInput(attrs={"value": "yes"}),
+            )
+        self.order_fields(["granular_permissions_present", *GRANULAR_FIELDS, "confirm"])
+
+    def values(self, name):
+        if hasattr(self.data, "getlist"):
+            return self.data.getlist(name)
+        if name in self.data:
+            value = self.data[name]
+            return value if isinstance(value, list) else [value]
+        return []
+
     def clean(self):
+        from .capabilities import GRANULAR_FIELDS
         data = super().clean()
-        for name in ("manage_store", "follow_tasks", "manage_students", "confirm"):
-            if hasattr(self.data, "getlist"):
-                values = self.data.getlist(name)
-            elif name in self.data:
-                value = self.data[name]
-                values = value if isinstance(value, list) else [value]
-            else:
-                values = []
+        if self.values("granular_permissions_present") != ["yes"]:
+            self.add_error("granular_permissions_present", "حدّث الصفحة قبل حفظ الصلاحيات التفصيلية؛ لم تتغير الصلاحيات")
+        for name in (*GRANULAR_FIELDS, "confirm"):
+            values = self.values(name)
             if values not in ([], ["yes"]) or (name == "confirm" and values != ["yes"]):
                 self.add_error(name, "قيمة تأكيد غير صحيحة؛ استخدم مربع الاختيار")
+        for name, prerequisite in (
+            ("complete_store_orders", "view_store_orders"),
+            ("refund_store_orders", "view_store_orders"),
+            ("accept_task_submissions", "view_task_submissions"),
+            ("reject_task_submissions", "view_task_submissions"),
+        ):
+            if data.get(name) and not data.get(prerequisite):
+                self.add_error(name, "يتطلب هذا الإجراء إذن الاطلاع أولًا")
         return data

@@ -284,7 +284,8 @@ class OperationalReportIndependenceTests(TestCase):
         original_delegation = TaskReviewPermission.objects.get(pk=self.delegation.pk)
         self.client.force_login(self.general)
         response = self.client.post(reverse("participants:supervisor_student_reports", kwargs={"pk": self.supervisor.pk}), {
-            "confirm": "yes", "manage_students": "yes",
+            "granular_permissions_present": "yes", "confirm": "yes",
+            "add_students": "yes", "edit_students": "yes", "deactivate_students": "yes",
         })
         self.assertEqual(response.status_code, 302)
         self.assertFalse(can_view_reports(self.supervisor))

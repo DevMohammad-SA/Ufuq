@@ -111,7 +111,9 @@ class LimitedStoreConcurrencyTests(TransactionTestCase):
         with patch.object(management_views, "record_management", side_effect=hold_revocation):
             with ThreadPoolExecutor(max_workers=2) as pool:
                 revoke = pool.submit(self.worker, lambda: self.grant_client.post(
-                    self.grant_url, {"confirm": "yes"},
+                    self.grant_url, {
+                        "granular_permissions_present": "yes", "confirm": "yes",
+                    },
                 ).status_code)
                 storing = pool.submit(self.worker, stored_post)
                 try:
@@ -154,7 +156,9 @@ class LimitedStoreConcurrencyTests(TransactionTestCase):
         def revoke():
             self.wait_for(store_held, "store keeping validated User lock until commit")
             with connection.execute_wrapper(mark_grant_lock):
-                return self.grant_client.post(self.grant_url, {"confirm": "yes"}).status_code
+                return self.grant_client.post(self.grant_url, {
+                    "granular_permissions_present": "yes", "confirm": "yes",
+                }).status_code
 
         with patch.object(StoreManagementView, "_post_authorized", new=hold_store):
             with ThreadPoolExecutor(max_workers=2) as pool:

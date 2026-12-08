@@ -1,0 +1,15 @@
+{% extends "participants/app_base.html" %}
+{% load static %}
+{% block title %}الدعم الفني{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="{% static 'css/support.css' %}?v=20261206-support1">
+<main class="support-wrap" dir="rtl">
+<header class="support-header"><div><h1>الدعم الفني</h1><p>{% if is_support_staff %}تابع أسئلة الطلاب وردّ عليها.{% else %}تابع أسئلتك وردود المشرفين.{% endif %}</p></div>{% if not is_support_staff %}<a class="support-button" href="{% url 'participants:support_new' %}">سؤال جديد</a>{% endif %}</header>
+<form method="get" class="support-card support-filters" aria-label="تصفية التذاكر">
+<label>بحث<input type="search" name="q" value="{{ filters.q }}" maxlength="100" placeholder="العنوان أو رقم التذكرة{% if is_support_staff %} أو اسم الطالب{% endif %}"></label>
+<label>الحالة<select name="status"><option value="">كل الحالات</option>{% for value,label in status_choices %}<option value="{{ value }}" {% if filters.status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+{% if is_support_staff %}<label>البيئة<select name="group"><option value="">كل البيئات</option>{% for group in groups %}<option value="{{ group.pk }}" {% if filters.group == group.pk|stringformat:"s" %}selected{% endif %}>{{ group.name }}</option>{% endfor %}</select></label>{% endif %}
+<button class="support-button" type="submit">تطبيق</button></form>
+<section class="support-card" aria-label="قائمة التذاكر">{% for ticket in tickets %}<a class="support-ticket" href="{% url 'participants:support_detail' pk=ticket.pk %}"><span><strong>تذكرة #{{ ticket.pk }} · {{ ticket.subject }}</strong>{% if is_support_staff %}<small>{{ ticket.participant.user.full_name }}{% if ticket.participant.group %} · {{ ticket.participant.group.name }}{% endif %}</small>{% endif %}</span><span class="support-status">{{ ticket.get_status_display }}</span></a>{% empty %}<p class="support-empty">لا توجد تذاكر مطابقة.</p>{% endfor %}</section>
+{% if tickets.paginator.num_pages > 1 %}<nav class="support-pagination" aria-label="صفحات التذاكر">{% if tickets.has_previous %}<a href="?{% if querystring %}{{ querystring }}&amp;{% endif %}page={{ tickets.previous_page_number }}">السابق</a>{% endif %}<span>صفحة {{ tickets.number }} من {{ tickets.paginator.num_pages }}</span>{% if tickets.has_next %}<a href="?{% if querystring %}{{ querystring }}&amp;{% endif %}page={{ tickets.next_page_number }}">التالي</a>{% endif %}</nav>{% endif %}
+</main>{% endblock %}

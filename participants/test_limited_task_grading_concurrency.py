@@ -152,7 +152,9 @@ class LimitedTaskGradingConcurrencyTests(TransactionTestCase):
 
         with patch.object(management_views, "record_management", side_effect=hold_revocation):
             with ThreadPoolExecutor(max_workers=2) as pool:
-                revoke = pool.submit(self.worker, lambda: self.grant_client.post(self.grant_url, {"confirm": "yes"}).status_code)
+                revoke = pool.submit(self.worker, lambda: self.grant_client.post(self.grant_url, {
+                    "granular_permissions_present": "yes", "confirm": "yes",
+                }).status_code)
                 grading = pool.submit(self.worker, stale_review)
                 try:
                     self.wait_for(review_waiting, "grading attempting held User lock")
@@ -195,7 +197,12 @@ class LimitedTaskGradingConcurrencyTests(TransactionTestCase):
             self.wait_for(review_held, "grading retaining its User lock through decision commit")
             with connection.execute_wrapper(mark_grant_lock):
                 return self.grant_client.post(self.grant_url, {
-                    "confirm": "yes", "follow_tasks": "yes", "manage_store": "yes",
+                    "granular_permissions_present": "yes",
+                    "view_task_submissions": "yes", "accept_task_submissions": "yes",
+                    "reject_task_submissions": "yes", "view_store_orders": "yes",
+                    "manage_store_products": "yes", "complete_store_orders": "yes",
+                    "refund_store_orders": "yes",
+                    "confirm": "yes",
                 }).status_code
 
         with patch.object(WeeklyTaskReviewView, "_post_authorized", new=hold_decision):
@@ -218,7 +225,12 @@ class LimitedTaskGradingConcurrencyTests(TransactionTestCase):
         self.assertTrue(grant_capability_sql)
         self.capability.refresh_from_db()
         self.assertTrue(self.capability.follow_tasks)
-        self.assertTrue(self.capability.manage_store)
+        self.assertFalse(self.capability.manage_store)
+        self.assertTrue(self.capability.view_task_submissions)
+        self.assertTrue(self.capability.accept_task_submissions)
+        self.assertTrue(self.capability.reject_task_submissions)
+        for field in ("view_store_orders", "manage_store_products", "complete_store_orders", "refund_store_orders"):
+            self.assertIs(getattr(self.capability, field), True)
         self.assert_one_award(expected_actor=self.reviewer)
         self.assertEqual(self.submission.award_value, 12)
 

@@ -20,7 +20,7 @@ from .management_views import (
     record_management,
 )
 from .models import Participant
-from .capabilities import student_management_role
+from .capabilities import student_management_role, can_deactivate_students
 from .student_management import (
     ACCOUNT_MANAGER_ROLES, can_manage_students, can_view_student_reports,
     student_management_participants,
@@ -65,12 +65,12 @@ class ParticipantStatusView(AccountManagementView):
         # Restoration never inherits delegated student-management authority.
         if self.desired_is_active:
             return student_management_role(self.request.user) in ACCOUNT_MANAGER_ROLES
-        return can_manage_students(self.request.user)
+        return can_deactivate_students(self.request.user)
 
     def actor_check(self, user):
         if self.desired_is_active:
             return can_manage_accounts(user)
-        return can_manage_students(user)
+        return can_deactivate_students(user)
 
     def target(self, pk):
         return get_object_or_404(

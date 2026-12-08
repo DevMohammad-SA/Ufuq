@@ -120,7 +120,9 @@ class LimitedNavigationTests(TestCase):
                 if tasks:
                     self.assertContains(response, reverse("participants:weekly_task_review"))
                     self.assertContains(response, "متابعة وتصحيح المهام")
-                    self.assertContains(response, "معاينة وقبول ورفض")
+                    self.assertContains(response, "معاينة التسليمات")
+                    self.assertContains(response, "قبول التسليم")
+                    self.assertContains(response, "رفض التسليم")
                     self.assertContains(response, "فتح متابعة وتصحيح المهام")
                     self.assertNotContains(response, "متابعة المهام للقراءة والمعاينة فقط")
                 else:
