@@ -425,10 +425,15 @@ class EliteTripDatabaseTests(EliteTripFixtureMixin, TestCase):
             for name, obj in routes:
                 with self.subTest(user=user.role, route=name):
                     response = client.get(self.url(name, obj))
-                    self.assertIn(response.status_code, (403, 404))
+                    if user.role == Role.GROUP_SUPERVISOR and name == "elite_trip_list":
+                        self.assertEqual(response.status_code, 200)
+                    elif user.role == Role.GROUP_SUPERVISOR and name == "elite_trip_responses":
+                        self.assertEqual(response.status_code, 404, "A draft remains hidden from follow-up")
+                    else:
+                        self.assertIn(response.status_code, (403, 404))
                     self.assert_private(response)
                     response = client.post(self.url(name, obj), {"action": "create", "confirm": "yes"})
-                    self.assertIn(response.status_code, (403, 404))
+                    self.assertEqual(response.status_code, 403)
                     self.assert_private(response)
             self.assertEqual(self.domain_state(), before)
         client = self.login(self.general)

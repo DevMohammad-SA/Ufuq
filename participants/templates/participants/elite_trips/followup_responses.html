@@ -1,0 +1,50 @@
+{% extends "participants/elite_trips/base.html" %}
+{% block title %}استمارات الرحلات — رحّال{% endblock %}
+{% block elite_content %}
+<header class="et-hero">
+  <p class="et-eyebrow">رحّال / استمارات الرحلات</p>
+  <div class="et-heading"><h1>استمارات الرحلات</h1><span class="et-badge">للاطلاع فقط</span></div>
+  <h2>{{ trip.title }}</h2>
+  <p class="et-muted">{% if trip.date %}{{ trip.date|date:"Y/m/d" }}{% else %}لم يُحدد موعد الرحلة{% endif %} · {{ trip.status_label }}</p>
+  <p class="et-muted">حالات ردود المرشحين المعتمدين من طلاب بيئاتك الحالية فقط. الإحصاءات مقيدة بهذا النطاق ولا تتغير مع فلاتر العرض.</p>
+</header>
+<div class="et-actions et-no-print"><a class="et-button" href="{% url 'participants:elite_trip_list' %}">قائمة استمارات الرحلات</a></div>
+<section aria-label="إحصاءات المرشحين ضمن بيئاتك الحالية">
+  <div class="et-kpis">
+    <div class="et-kpi"><p>إجمالي المرشحين ضمن نطاقك</p><strong>{{ kpis.selected }}</strong></div>
+    <div class="et-kpi"><p>أجابوا</p><strong>{{ kpis.answered }}</strong></div>
+    <div class="et-kpi"><p>لم يجيبوا</p><strong>{{ kpis.pending }}</strong></div>
+    <div class="et-kpi et-kpi--yes"><p>موافق</p><strong>{{ kpis.yes }}</strong></div>
+    <div class="et-kpi et-kpi--no"><p>غير موافق</p><strong>{{ kpis.no }}</strong></div>
+  </div>
+</section>
+<section class="et-panel" aria-labelledby="et-follow-title">
+  <h2 id="et-follow-title">حالات الردود</h2>
+  {% if error %}<div class="et-error-summary" role="alert"><p>{{ error }}</p></div>{% endif %}
+  <form method="get" action="{% url 'participants:elite_trip_responses' trip.pk %}" class="et-no-print">
+    <div class="et-filters">
+      <div class="et-field"><label for="et-follow-q">البحث باسم الطالب أو رمزه</label><input id="et-follow-q" type="search" name="q" value="{{ filters.q }}" placeholder="اسم الطالب أو رمز P" maxlength="100" autocomplete="off"></div>
+      <div class="et-field"><label for="et-follow-group">البيئة الحالية</label><select name="group" id="et-follow-group"><option value="">كل البيئات ضمن نطاقك</option>{% for group in groups %}<option value="{{ group.id }}"{% if filters.group|stringformat:'s' == group.id|stringformat:'s' %} selected{% endif %}>{{ group.name }}</option>{% endfor %}</select></div>
+      <div class="et-field"><label for="et-follow-status">حالة الرد</label><select id="et-follow-status" name="status"><option value="">جميع الحالات</option><option value="answered"{% if filters.status == 'answered' %} selected{% endif %}>أجابوا</option><option value="pending"{% if filters.status == 'pending' %} selected{% endif %}>لم يجيبوا</option><option value="yes"{% if filters.status == 'yes' %} selected{% endif %}>موافق</option><option value="no"{% if filters.status == 'no' %} selected{% endif %}>غير موافق</option></select></div>
+    </div>
+    <div class="et-actions"><button class="et-button et-button--primary" type="submit">تطبيق فلاتر العرض</button><a class="et-button" href="{% url 'participants:elite_trip_responses' trip.pk %}">إعادة ضبط الفلاتر</a></div>
+  </form>
+  <p class="et-hint">نتائج العرض: <strong>{{ filtered_count }}</strong> من <strong>{{ kpis.selected }}</strong> مرشحًا ضمن نطاقك. أجابوا = موافق + غير موافق؛ لم يجيبوا = لا رد محفوظ.</p>
+  <div class="et-group">
+    <table class="et-table et-response-table">
+      <caption>الاسم المعتمد عند الترشيح والبيئة الحالية وحالة الرد، للاطلاع فقط.</caption>
+      <thead><tr><th scope="col">الطالب</th><th scope="col">البيئة الحالية</th><th scope="col">حالة الرد</th></tr></thead>
+      <tbody>
+      {% for row in rows %}
+      <tr>
+        <td data-label="الطالب"><strong>{{ row.student_name }}</strong><span class="et-student-code"><bdi dir="ltr">{{ row.student_code }}</bdi></span></td>
+        <td data-label="البيئة الحالية">{{ row.group_name }}</td>
+        <td data-label="حالة الرد"><span class="et-badge{% if row.decision == 'yes' %} et-badge--yes{% elif row.decision == 'no' %} et-badge--no{% endif %}">{{ row.decision_label }}</span></td>
+      </tr>
+      {% empty %}<tr><td colspan="3">{% if error %}لم تُعرض نتائج بسبب خطأ في الفلاتر.{% else %}لا توجد نتائج تطابق فلاتر العرض ضمن نطاقك.{% endif %}</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}
+{% block scripts %}{% endblock %}

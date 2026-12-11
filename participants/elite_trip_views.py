@@ -13,8 +13,11 @@ from django.utils.decorators import method_decorator
 from django.views import View
 from django.views.decorators.debug import sensitive_post_parameters
 
+from accounts.models import Role
+
 from .elite_trip_forms import GuardianTripConsentForm, EliteTripForm, CONSENT_FIELDS
 from . import elite_trips as services
+from . import elite_trip_followup as followup
 from . import trip_notifications as notifications
 from .models import EliteTrip, EliteTripNomination, GuardianTripConsent, Group
 
@@ -77,6 +80,13 @@ class PrivateTripView(View):
                     raise PermissionDenied
                 if self.audience == "manager":
                     services._require_actor(actor)
+                elif self.audience == "followup":
+                    if not services.can_manage_elite_trips(actor):
+                        # Reject every write before parsing actions or loading
+                        # an object, even when the caller crafts a manager POST.
+                        if request.method not in ("GET", "HEAD", "OPTIONS") or not followup.can_follow_elite_trips(actor):
+                            raise PermissionDenied
+                        self.http_method_names = ["get", "head", "options"]
                 elif self.audience == "student":
                     services._require_actor(actor, student=True)
                 elif not (services.can_manage_elite_trips(actor) or services.can_use_student_trips(actor)):
@@ -123,10 +133,19 @@ class PrivateTripView(View):
 
 
 class EliteTripListView(PrivateTripView):
+    audience = "followup"
     template_name = "participants/elite_trips/list.html"
     actions = ("create",)
 
     def get(self, request):
+        # Dispatch bound this actor's role. A later revocation must be denied
+        # by the scoped reader, never interpreted as permission to manage.
+        if request.user.role == Role.GROUP_SUPERVISOR:
+            return self.render(
+                self.context(trips=followup.followup_trip_list(request.user), page_title="استمارات الرحلات"),
+                template="participants/elite_trips/followup_list.html",
+            )
+        services._require_actor(request.user)
         trips = EliteTrip.objects.annotate(
             selected_count=Count("nominations", filter=Q(nominations__is_selected=True, nominations__frozen_member=True), distinct=True),
             response_count=Count("nominations__consent", distinct=True),
@@ -206,6 +225,7 @@ class EliteTripReviewView(PrivateTripView):
 
 
 class EliteTripResponsesView(PrivateTripView):
+    audience = "followup"
     template_name = "participants/elite_trips/responses.html"
     actions = ("close", "cancel")
 
@@ -250,6 +270,13 @@ class EliteTripResponsesView(PrivateTripView):
                             can_cancel=trip.status != EliteTrip.Status.CANCELLED, error=error or ("فلتر غير صالح؛ لم تُعرض بيانات خارج النطاق." if invalid else ""))
 
     def get(self, request, pk):
+        if request.user.role == Role.GROUP_SUPERVISOR:
+            return self.render(
+                self.context(**followup.followup_response_context(request.user, pk, request.GET),
+                             page_title="استمارات الرحلات"),
+                template="participants/elite_trips/followup_responses.html",
+            )
+        services._require_actor(request.user)
         return self.render(self.response_context(self.trip(pk)))
 
     def post(self, request, pk):

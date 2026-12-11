@@ -562,10 +562,16 @@ def build_navbar(user, active_key):
                 ICON_LEDGER, "students", False,
             ))
         from .elite_trips import can_manage_elite_trips
+        from .elite_trip_followup import can_follow_elite_trips
         general_student_tools = can_manage_elite_trips(user)
         if general_student_tools:
             student_entries.append((
                 "elite_trip_list", "ترشيح رحلة النخبة", "participants:elite_trip_list",
+                ICON_ACTIVITY, "students", False,
+            ))
+        elif can_follow_elite_trips(user):
+            student_entries.append((
+                "elite_trip_list", "استمارات الرحلات", "participants:elite_trip_list",
                 ICON_ACTIVITY, "students", False,
             ))
         # Both links require the same fresh active general role; avoid a
