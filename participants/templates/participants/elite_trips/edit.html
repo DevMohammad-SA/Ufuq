@@ -23,6 +23,24 @@
       {% include "participants/elite_trips/_field.html" with field=form.details wide=True %}
     </div>
   </section>
+  <section class="et-panel" aria-labelledby="et-invitation-settings-title">
+    <h2 id="et-invitation-settings-title">إعداد ظهور الرحلة والمرفق</h2>
+    <div class="et-grid">
+      {% include "participants/elite_trips/_field.html" with field=form.student_visibility wide=True %}
+      <div class="et-wide">
+        <p class="et-notice">الظهور محصور بالطلاب المؤهلين ضمن نطاق الرحلة المعتمد: جميع البيئات أو البيئة المحددة أعلاه. لا يشمل الطلاب غير المؤهلين أو من هم خارج النطاق.</p>
+        <p class="et-hint">«المرشحون وغير المرشحين ضمن نطاق الرحلة» يعرض الدعوة للمرشح وبطاقة تحفيزية لغير المرشح. «المرشحون فقط» يخفي الرحلة عن غير المرشح بالكامل. لا يغير هذا الإعداد الترشيحات أو المنافسة، ولا يتيح استمارة ولي الأمر إلا للمرشح.</p>
+      </div>
+      <div class="et-field et-wide">
+        <label class="et-check" for="{{ form.require_attachment.id_for_label }}">{{ form.require_attachment }}<span>طلب مرفق قبل إرسال الاستمارة</span></label>
+        {% if form.require_attachment.help_text %}<span class="et-hint">{{ form.require_attachment.help_text }}</span>{% endif %}
+        {% for message in form.require_attachment.errors %}<span class="et-error">{{ message }}</span>{% endfor %}
+      </div>
+      {% include "participants/elite_trips/_field.html" with field=form.attachment_label wide=True %}
+    </div>
+    <p class="et-hint">عند تفعيل الطلب، يلزم مرفق صالح قبل المراجعة والتأكيد للقرارين موافق وغير موافق. اكتب اسمًا واضحًا للمرفق، مثل «صورة الإثبات». عند عدم التفعيل لا تجمع الاستمارة مرفقًا إضافيًا.</p>
+    <p class="et-hint">تثبت إعدادات الظهور والمرفق في النسخة المعتمدة ولا تتغير بعد الاعتماد؛ حفظ المسودة وحده لا يتيح الدعوات.</p>
+  </section>
   <section class="et-panel" aria-labelledby="et-roster-title">
     <div class="et-heading"><h2 id="et-roster-title">اختيار المرشحين</h2><span class="et-badge">مسودة · النسخة {{ version }}</span></div>
     <p class="et-notice">نطاق الرحلة: <strong data-scope-label>{% if trip.scope_group %}{{ trip.scope_group.name }}{% else %}جميع البيئات{% endif %}</strong>. هذا نطاق فعلي للاعتماد وليس فلتر عرض؛ تبقى اختيارات البيئات الأخرى محفوظة في المسودة وخارج اعتماد هذا النطاق.</p>

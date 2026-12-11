@@ -19,7 +19,7 @@ from .support_views import (
 from .elite_trip_views import (
     EliteTripListView, EliteTripEditView, EliteTripReviewView, EliteTripResponsesView,
     StudentTripsView, TripInvitationView, TripConsentDetailView, TripConsentPDFView,
-    TripNotificationsView, TripNotificationReadView,
+    TripNotificationsView, TripNotificationReadView, TripConsentAttachmentView,
 )
 
 app_name = "participants"
@@ -47,6 +47,7 @@ urlpatterns = [
     path("trip-invitations/<int:pk>/", TripInvitationView.as_view(), name="trip_invitation"),
     path("trip-consents/<int:pk>/", TripConsentDetailView.as_view(), name="trip_consent_detail"),
     path("trip-consents/<int:pk>/pdf/", TripConsentPDFView.as_view(), name="trip_consent_pdf"),
+    path("trip-consents/<int:pk>/attachment/", TripConsentAttachmentView.as_view(), name="trip_consent_attachment"),
     path("import/", views.ParticipantImportView.as_view(), name="import_participants"),
     path("add-participant/", views.AddParticipantView.as_view(), name="add_participant"),
     path("general-supervisor/dashboard/", views.GeneralSupervisorDashboardView.as_view(), name="general_supervisor_dashboard"),

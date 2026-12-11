@@ -80,7 +80,8 @@ self.addEventListener('fetch', event => {
       url.pathname === '/participants/reports/export/' ||
       url.pathname === '/participants/data/export-pdf/' ||
       url.pathname === '/participants/data/export-excel/' ||
-      /^\/participants\/trip-consents\/\d+\/pdf\/$/.test(url.pathname)) return;
+      /^\/participants\/trip-consents\/\d+\/pdf\/$/.test(url.pathname) ||
+      /^\/participants\/trip-consents\/\d+\/attachment\/$/.test(url.pathname)) return;
 
   event.respondWith((async () => {
     try {

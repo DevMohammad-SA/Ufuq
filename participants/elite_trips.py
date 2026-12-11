@@ -13,6 +13,7 @@ from zoneinfo import ZoneInfo
 from django.core import signing
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
+from django.db.models import Exists, Q
 from django.http import Http404, QueryDict
 from django.shortcuts import get_object_or_404
 from django.urls import reverse
@@ -230,7 +231,8 @@ def trip_data(trip):
     result = {}
     for name in TRIP_FIELDS:
         value = getattr(trip, name + "_id") if name == "scope_group" else getattr(trip, name)
-        result[name] = value.isoformat() if hasattr(value, "isoformat") else (str(value) if value is not None else "")
+        result[name] = value if isinstance(value, bool) else (
+            value.isoformat() if hasattr(value, "isoformat") else (str(value) if value is not None else ""))
     return result
 
 
@@ -370,8 +372,11 @@ def staged_trip_rows(trip):
 def own_nominations(user, *, selected=False):
     if not can_use_student_trips(user):
         return EliteTripNomination.objects.none()
+    current = User.objects.filter(pk=user.pk, role=Role.PARTICIPANT, is_active=True,
+                                  is_staff=False, is_superuser=False)
     query = EliteTripNomination.objects.filter(participant__user_id=user.pk, frozen_member=True,
-                trip__status__in=STUDENT_VISIBLE_STATUSES, trip__approved_at__isnull=False)
+                trip__status__in=STUDENT_VISIBLE_STATUSES, trip__approved_at__isnull=False).filter(
+                    Exists(current), Q(is_selected=True) | Q(trip__student_visibility="all"))
     return query.filter(is_selected=True) if selected else query
 
 
@@ -406,7 +411,7 @@ def student_safe_objects(nomination, consent=None):
 def student_trip_cards(user):
     cards = []
     for nomination in own_nominations(user).select_related("trip").order_by("-trip__approved_at", "-trip_id"):
-        consent = GuardianTripConsent.objects.filter(nomination=nomination).defer("signature").first() if nomination.is_selected else None
+        consent = GuardianTripConsent.objects.filter(nomination=nomination).defer("signature", "attachment").first() if nomination.is_selected else None
         can_reply = nomination.is_selected and nomination.trip.status == EliteTrip.Status.APPROVED and consent is None
         nomination, safe_trip, consent = student_safe_objects(nomination, consent)
         cards.append({"nomination": nomination, "trip": nomination.trip, "consent": consent, "can_reply": can_reply,
@@ -428,19 +433,49 @@ def pending_trip_invitation_count(user):
 
 
 def scoped_consents(user):
-    if can_manage_elite_trips(user):
-        return GuardianTripConsent.objects.filter(nomination__frozen_member=True, nomination__is_selected=True,
-                                                  nomination__trip__approved_at__isnull=False)
-    if can_use_student_trips(user):
-        return GuardianTripConsent.objects.filter(nomination__in=own_nominations(user, selected=True))
+    # Keep revocation in the final SELECT as well as the dispatch guard, notably
+    # for the attachment bytes. Never upgrade a stale in-memory role.
+    actor = _fresh_user(user)
+    if actor is None:
+        return GuardianTripConsent.objects.none()
+    current = User.objects.filter(pk=actor.pk, role=actor.role, is_active=True)
+    if actor.role == Role.GENERAL_SUPERVISOR:
+        return GuardianTripConsent.objects.filter(Exists(current), nomination__frozen_member=True,
+            nomination__is_selected=True, nomination__trip__approved_at__isnull=False)
+    if actor.role == Role.PARTICIPANT and not actor.is_staff and not actor.is_superuser:
+        return GuardianTripConsent.objects.filter(
+            Exists(current.filter(is_staff=False, is_superuser=False)),
+            nomination__in=own_nominations(actor, selected=True))
     return GuardianTripConsent.objects.none()
+
+
+def consent_form(trip, data=None, files=None, *, allow_reviewed_attachment=False):
+    policy = trip_data(trip)
+    return GuardianTripConsentForm(data, files,
+        require_attachment=policy.get("require_attachment", False) is True,
+        attachment_label=policy.get("attachment_label", ""),
+        allow_reviewed_attachment=allow_reviewed_attachment)
+
+
+def _ensure_attachment_policy(trip, form):
+    required = trip_data(trip).get("require_attachment", False) is True
+    if required and not getattr(form, "attachment_bytes", None):
+        raise ValidationError("أرفق الملف المطلوب قبل مراجعة الاستمارة وإرسالها.")
+    if not required and getattr(form, "attachment_bytes", None):
+        raise ValidationError("هذه الرحلة لا تطلب مرفقًا؛ لم يُحفظ ملف إضافي.")
 
 
 def consent_payload(form):
     if not form.is_valid():
         raise ValidationError(form.errors.as_data())
-    return {name: form.cleaned_data[name] for name in CONSENT_FIELDS if name != "signature"} | {
+    payload = {name: form.cleaned_data[name] for name in CONSENT_FIELDS if name != "signature"} | {
         "signature_sha256": hashlib.sha256(form.signature_bytes).hexdigest(), "verification_method": "account_declaration"}
+    # Preserve legacy no-file hashes exactly; only new attachment replies bind
+    # these additional values into their signed review and content digest.
+    if getattr(form, "attachment_bytes", None):
+        payload.update(attachment_sha256=hashlib.sha256(form.attachment_bytes).hexdigest(),
+                       attachment_mime=form.attachment_mime)
+    return payload
 
 
 def _review_binding(user, nomination, form):
@@ -453,14 +488,17 @@ def make_review_token(user, nomination, form):
     current = get_object_or_404(own_nominations(user, selected=True).select_related("trip"), pk=nomination.pk)
     if current.trip.status != EliteTrip.Status.APPROVED or GuardianTripConsent.objects.filter(nomination=current).exists():
         raise ValidationError("لم تعد الدعوة مفتوحة لاستلام قرار جديد.")
+    consent_payload(form)
+    _ensure_attachment_policy(current.trip, form)
     return signing.dumps(_review_binding(user, current, form), salt=REVIEW_SALT, compress=True)
 
 
-def submit_consent(user, nomination_id, data):
+def submit_consent(user, nomination_id, data, files=None):
     _require_actor(user, student=True)
     _confirm(_single(data, "confirm"))
     token = _single(data, "review_token")
-    form = GuardianTripConsentForm(data)
+    current = get_object_or_404(own_nominations(user, selected=True).select_related("trip"), pk=nomination_id)
+    form = consent_form(current.trip, data, files, allow_reviewed_attachment=True)
     payload = consent_payload(form)
     try:
         binding = signing.loads(token, salt=REVIEW_SALT, max_age=REVIEW_MAX_AGE)
@@ -474,6 +512,7 @@ def submit_consent(user, nomination_id, data):
         nomination = get_object_or_404(EliteTripNomination.objects.select_for_update(), pk=initial.pk,
                                       participant=participant, trip=trip, frozen_member=True, is_selected=True)
         nomination.trip = trip
+        _ensure_attachment_policy(trip, form)
         # A token may expire while this request waits for another transaction.
         # Re-check its server timestamp only after all relevant locks are held.
         try:
@@ -486,7 +525,7 @@ def submit_consent(user, nomination_id, data):
         content_hash = digest({"binding": expected, "payload": payload})
         if trip.status != EliteTrip.Status.APPROVED or trip.approved_at is None:
             raise ValidationError("أُغلقت الرحلة أو أُلغيت؛ لا يمكن إرسال رد جديد.")
-        existing = GuardianTripConsent.objects.filter(nomination=nomination).defer("signature").first()
+        existing = GuardianTripConsent.objects.filter(nomination=nomination).defer("signature", "attachment").first()
         if existing:
             if constant_time_compare(existing.content_sha256, content_hash):
                 return existing, False
@@ -497,6 +536,9 @@ def submit_consent(user, nomination_id, data):
             signature=form.signature_bytes, signature_sha256=payload["signature_sha256"],
             trip_sha256=trip.snapshot_sha256, content_sha256=content_hash,
             verification_method="account_declaration", submitted_by=actor,
+            attachment=getattr(form, "attachment_bytes", None),
+            attachment_mime=payload.get("attachment_mime", ""),
+            attachment_sha256=payload.get("attachment_sha256", ""),
         )
         _audit(trip, actor, "consent_submitted", nomination_id=nomination.pk, consent_id=consent.pk, version=trip.version)
         return consent, True
@@ -514,6 +556,9 @@ def consent_document_context(consent):
     return {"consent": consent, "nomination": nomination, "trip": trip, "trip_data": trip_data(trip),
             "student_name": nomination.student_name, "group_name": nomination.group_name,
             "signature_data_url": image_url,
+            "has_attachment": bool(consent.attachment_sha256),
+            "attachment_label": trip_data(trip).get("attachment_label", ""),
+            "attachment_download_url": reverse("participants:trip_consent_attachment", args=[consent.pk]) if consent.attachment_sha256 else "",
             "submitted_at": timezone.localtime(consent.submitted_at, RIYADH),
             "decision_label": consent.get_decision_display(), "guardian_relation_label": consent.get_guardian_relation_display(),
             **document_texts(trip)}

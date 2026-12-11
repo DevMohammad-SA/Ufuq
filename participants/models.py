@@ -880,6 +880,10 @@ class EliteTrip(models.Model):
         CLOSED = "closed", "مغلقة"
         CANCELLED = "cancelled", "ملغاة"
 
+    class StudentVisibility(models.TextChoices):
+        ALL = "all", "المرشحون وغير المرشحين ضمن نطاق الرحلة"
+        SELECTED = "selected", "المرشحون فقط"
+
     title = models.CharField(max_length=150, verbose_name="عنوان الرحلة")
     date = models.DateField(null=True, blank=True, verbose_name="تاريخ الرحلة")
     time = models.TimeField(null=True, blank=True, verbose_name="وقت بدء الرحلة")
@@ -893,6 +897,10 @@ class EliteTrip(models.Model):
     details = models.TextField(max_length=5000, blank=True, verbose_name="تفاصيل الرحلة")
     scope_group = models.ForeignKey(Group, on_delete=models.PROTECT, null=True, blank=True,
                                     related_name="elite_trips", verbose_name="نطاق البيئة")
+    student_visibility = models.CharField(max_length=12, choices=StudentVisibility.choices,
+                                          default=StudentVisibility.ALL, verbose_name="ظهور الرحلة للطالب")
+    require_attachment = models.BooleanField(default=False, verbose_name="طلب مرفق قبل إرسال الاستمارة")
+    attachment_label = models.CharField(max_length=150, blank=True, verbose_name="اسم المرفق المطلوب")
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.DRAFT, verbose_name="الحالة")
     version = models.PositiveIntegerField(default=1, verbose_name="نسخة الرحلة")
     snapshot = models.JSONField(default=dict, blank=True, editable=False, verbose_name="اللقطة المعتمدة")
@@ -912,6 +920,7 @@ class EliteTrip(models.Model):
         constraints = [
             models.CheckConstraint(condition=models.Q(status__in=["draft", "approved", "closed", "cancelled"]), name="elite_trip_valid_status"),
             models.CheckConstraint(condition=models.Q(fee__isnull=True) | models.Q(fee__gte=0), name="elite_trip_nonnegative_fee"),
+            models.CheckConstraint(condition=models.Q(student_visibility__in=["all", "selected"]), name="elite_trip_valid_visibility"),
         ]
 
     def __str__(self):
@@ -959,6 +968,9 @@ class GuardianTripConsent(models.Model):
     declaration_accepted = models.BooleanField(default=False, verbose_name="إقرار ولي الأمر")
     signature = models.BinaryField(editable=False, verbose_name="التوقيع الخاص بصيغة PNG")
     signature_sha256 = models.CharField(max_length=64, editable=False, verbose_name="بصمة التوقيع")
+    attachment = models.BinaryField(null=True, blank=True, default=None, editable=False, verbose_name="المرفق الخاص")
+    attachment_mime = models.CharField(max_length=50, blank=True, default="", verbose_name="نوع المرفق")
+    attachment_sha256 = models.CharField(max_length=64, blank=True, default="", verbose_name="بصمة المرفق")
     trip_sha256 = models.CharField(max_length=64, editable=False, verbose_name="بصمة الرحلة المعتمدة")
     content_sha256 = models.CharField(max_length=64, editable=False, verbose_name="بصمة محتوى الرد")
     verification_method = models.CharField(max_length=30, default="account_declaration", editable=False, verbose_name="طريقة الإرسال غير الموثقة")

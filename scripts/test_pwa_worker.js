@@ -191,6 +191,11 @@ async function test(name, callback) {
       request('/participants/trip-consents/1/pdf/'),
       request('/participants/trip-consents/12345/pdf/?download=1'),
       request('/participants/trip-consents/99/pdf/', {destination: '', mode: 'same-origin'}),
+      request('/participants/trip-consents/1/attachment/'),
+      request('/participants/trip-consents/12345/attachment/?download=1'),
+      request('/participants/trip-consents/99/attachment/', {destination: '', mode: 'same-origin'}),
+      request('/participants/trip-consents/99/attachment/', {method: 'HEAD'}),
+      request('/participants/trip-consents/99/attachment/', {method: 'POST'}),
     ];
     for (const item of ignored) {
       const result = f.dispatch(item);
@@ -214,6 +219,50 @@ async function test(name, callback) {
       assert.strictEqual(await result.pending, real);
       assert.strictEqual(f.operations.fetch[0][0], original);
       assert.deepEqual(f.operations.put, []);
+      assert.deepEqual(f.operations.open, []);
+    }
+  });
+
+  await test('attachment downloads bypass worker online, on HTTP error and offline; no fallback or cache access', async () => {
+    for (const network of [async () => response('private attachment', {type: 'application/pdf', marker: null}),
+                           async () => response('permission denied', {status: 403, marker: null}),
+                           async () => response('server error', {status: 500, marker: null}),
+                           async () => { throw Error('Network disconnected'); }]) {
+      const f = setup({network});
+      f.seed(CACHE_NAME, OFFLINE_URL, response());
+      for (const url of ['/participants/trip-consents/1/attachment/',
+                         '/participants/trip-consents/12345/attachment/?download=1',
+                         '/participants/trip-consents/99/attachment/?format=pdf']) {
+        const result = f.dispatch(request(url));
+        assert.equal(result.called, false, 'Browser handles attachment directly: ' + url);
+        assert.equal(result.pending, undefined);
+      }
+      assert.deepEqual(f.operations.fetch, []);
+      assert.deepEqual(f.operations.put, []);
+      assert.deepEqual(f.operations.match, []);
+      assert.deepEqual(f.operations.open, []);
+      assert.equal(f.operations.forbidden, 0);
+    }
+  });
+
+  await test('attachment exclusion is exact: nonnumeric, missing-slash, extra and lookalike paths remain network-only', async () => {
+    for (const url of ['/participants/trip-consents/no-id/attachment/',
+                       '/participants/trip-consents/-12/attachment/',
+                       '/participants/trip-consents/12.5/attachment/',
+                       '/participants/trip-consents/12/attachment',
+                       '/participants/trip-consents/12/attachment/extra/',
+                       '/participants/trip-consents/12/attachment-export/',
+                       '/participants/trip-consents/12/',
+                       '/participants/trip-consents/12/review/?next=/participants/trip-consents/12/attachment/']) {
+      const real = response('ordinary non-attachment page', {marker: null});
+      const f = setup({network: async () => real});
+      const original = request(url);
+      const result = f.dispatch(original);
+      assert.equal(result.called, true, url);
+      assert.strictEqual(await result.pending, real);
+      assert.strictEqual(f.operations.fetch[0][0], original);
+      assert.deepEqual(f.operations.put, []);
+      assert.deepEqual(f.operations.match, []);
       assert.deepEqual(f.operations.open, []);
     }
   });

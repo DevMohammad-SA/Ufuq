@@ -1,9 +1,11 @@
 """Role-isolated trip UI. No report grant, admin flag, or GET performs a write."""
+import hashlib
 import logging
 import re
 from collections import Counter
 
 from django import forms
+from django.core import signing
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db.models import Count, Q
 from django.http import Http404, HttpResponse, JsonResponse
@@ -66,7 +68,7 @@ class PrivateTripView(View):
     page_title = "رحلات النخبة"
     actions = ()
 
-    @method_decorator(sensitive_post_parameters("guardian_name", "guardian_relation", "notes", "signature", "review_token"))
+    @method_decorator(sensitive_post_parameters("guardian_name", "guardian_relation", "notes", "signature", "review_token", "attachment_data", "attachment_resume_token"))
     def dispatch(self, request, *args, **kwargs):
         try:
             if not getattr(request.user, "is_authenticated", False):
@@ -232,7 +234,7 @@ class EliteTripResponsesView(PrivateTripView):
     def response_context(self, trip, error=""):
         nominations = list(trip.nominations.filter(frozen_member=True, is_selected=True).order_by("group_name", "rank_snapshot", "participant_id"))
         # Do not join/load the private binary signature in the follow-up list.
-        consents = {item.nomination_id: item for item in GuardianTripConsent.objects.filter(nomination__in=nominations).defer("signature")}
+        consents = {item.nomination_id: item for item in GuardianTripConsent.objects.filter(nomination__in=nominations).defer("signature", "attachment")}
         counts = Counter(item.decision for item in consents.values())
         filters = {name: self.request.GET.get(name, "").strip() for name in ("group", "status", "q")}
         filters["q"] = filters["q"][:100]
@@ -348,15 +350,40 @@ class TripInvitationView(PrivateTripView):
             raise Http404 from None
         return get_object_or_404(services.own_nominations(self.request.user, selected=True).select_related("trip"), pk=pk)
 
-    def invitation_context(self, nomination, form=None, error=""):
-        consent = GuardianTripConsent.objects.filter(nomination=nomination).defer("signature").first()
-        form = form if form is not None else GuardianTripConsentForm()
+    def attachment_resume_binding(self, nomination, form):
+        # This ticket authorizes only re-review of these validated bytes, never
+        # final submission. A fresh full-payload review token is still required.
+        return {"user": self.request.user.pk, "nomination": nomination.pk,
+                "trip": nomination.trip.snapshot_sha256,
+                "attachment_sha256": hashlib.sha256(form.attachment_bytes).hexdigest(),
+                "attachment_mime": form.attachment_mime}
+
+    def invitation_context(self, nomination, form=None, error="", *, recover_attachment=True):
+        consent = GuardianTripConsent.objects.filter(nomination=nomination).defer("signature", "attachment").first()
+        form = form if form is not None else services.consent_form(nomination.trip)
         image = form.cleaned_data.get("signature", "") if form.is_bound and hasattr(form, "cleaned_data") else ""
+        attachment_data = form.cleaned_data.get("attachment_data", "") if form.is_bound and hasattr(form, "cleaned_data") else ""
+        if not recover_attachment:
+            attachment_data = ""
+            form.data = form.data.copy()
+            form.data["attachment_data"] = ""
+        resume_token = ""
+        if attachment_data and form.attachment_bytes:
+            # Bound fields normally show raw POST data; retain the canonical
+            # file even when some other field failed initial validation.
+            form.data = form.data.copy()
+            form.data["attachment_data"] = attachment_data
+            resume_token = signing.dumps(self.attachment_resume_binding(nomination, form),
+                salt="participants.elite-trip.attachment-resume.v1", compress=True)
         nomination, safe_trip, consent = services.student_safe_objects(nomination, consent)
         return self.context(nomination.trip, nomination=nomination, trip=nomination.trip,
                             trip_data=services.trip_data(nomination.trip), form=form, consent=consent,
                             can_submit=nomination.trip.status == EliteTrip.Status.APPROVED and consent is None,
                             student_name=nomination.student_name, group_name=nomination.group_name,
+                            has_attachment=bool(attachment_data), attachment_data_url=attachment_data,
+                            attachment_mime=getattr(form, "attachment_mime", ""),
+                            attachment_label=services.trip_data(nomination.trip).get("attachment_label", ""),
+                            attachment_resume_token=resume_token,
                             signature_data_url=image, error=error)
 
     def get(self, request, pk):
@@ -370,33 +397,71 @@ class TripInvitationView(PrivateTripView):
         nomination = self.nomination(pk)
         if nomination.trip.status != EliteTrip.Status.APPROVED:
             return self.render(self.invitation_context(nomination, error="الرحلة مغلقة أو ملغاة؛ العرض تاريخي فقط ولا يقبل ردًا جديدًا."), status=400)
-        form = GuardianTripConsentForm(request.POST)
-        if not form.is_valid():
-            return self.render(self.invitation_context(nomination, form=form), status=200)
+        if request.POST["action"] == "submit":
+            services._single(request.POST, "confirm")
+            services._single(request.POST, "review_token")
+        resume_review = request.POST["action"] == "review" and bool(request.POST.get("attachment_resume_token"))
+        form = services.consent_form(nomination.trip, request.POST, request.FILES,
+                                     allow_reviewed_attachment=request.POST["action"] == "submit" or resume_review)
+        valid = form.is_valid()
+        if resume_review:
+            try:
+                ticket = signing.loads(services._single(request.POST, "attachment_resume_token"),
+                    salt="participants.elite-trip.attachment-resume.v1", max_age=3600)
+                if not form.attachment_bytes or not services.constant_time_compare(
+                        services.digest(ticket), services.digest(self.attachment_resume_binding(nomination, form))):
+                    raise signing.BadSignature
+            except (signing.BadSignature, ValueError, TypeError, ValidationError):
+                # Never mint a new recovery ticket from an untrusted resume.
+                return self.render(self.invitation_context(nomination,
+                    error="تعذر استعادة المرفق؛ اختر الملف مجددًا وراجع الاستمارة."), status=400)
+        if not valid:
+            return self.render(self.invitation_context(nomination, form=form,
+                recover_attachment=request.POST["action"] != "submit"), status=200)
         if request.POST["action"] == "submit":
             try:
-                consent, _ = services.submit_consent(request.user, pk, request.POST)
+                consent, _ = services.submit_consent(request.user, pk, request.POST, request.FILES)
             except ValidationError as error:
-                return self.render(self.invitation_context(self.nomination(pk), form=form, error=_error_text(error)), status=400)
+                # Expiry may require a new review, but only an authentic old
+                # review of this exact payload may retain the file. Ignoring
+                # age here cannot authorize final submission.
+                recover = False
+                try:
+                    old_binding = signing.loads(services._single(request.POST, "review_token"), salt=services.REVIEW_SALT)
+                    recover = services.constant_time_compare(services.digest(old_binding),
+                        services.digest(services._review_binding(request.user, nomination, form)))
+                except (signing.BadSignature, ValueError, TypeError, ValidationError):
+                    pass
+                return self.render(self.invitation_context(self.nomination(pk), form=form,
+                    error=_error_text(error), recover_attachment=recover), status=400)
             return redirect("participants:trip_consent_detail", pk=consent.pk)
         try:
             token = services.make_review_token(request.user, nomination, form)
         except ValidationError as error:
             return self.render(self.invitation_context(nomination, form=form, error=_error_text(error)), status=400)
-        values = dict(form.cleaned_data)
+        values = {name: form.cleaned_data[name] for name in CONSENT_FIELDS}
         values["decision_label"] = dict(GuardianTripConsent.Decision.choices)[values["decision"]]
         values["guardian_relation_label"] = dict(GuardianTripConsent.Relation.choices)[values["guardian_relation"]]
         # The final payload consists ONLY of normalized reviewed values. The visible
         # review page is readonly and shows every value plus the normalized signature.
         normalized = {name: values[name] for name in CONSENT_FIELDS}
-        confirmation_form = GuardianTripConsentForm(normalized)
+        attachment_data = form.cleaned_data.get("attachment_data", "")
+        normalized["attachment_data"] = attachment_data
+        confirmation_form = services.consent_form(nomination.trip, normalized, allow_reviewed_attachment=True)
         confirmation_form.is_valid()
+        # File selection is only on the first page. Carry the bounded validated
+        # bytes, not a file name or temporary public URL, through final review.
+        confirmation_form.fields.pop("attachment", None)
         for field in confirmation_form.fields.values():
             field.widget = forms.HiddenInput()
         nomination, safe_trip, _ = services.student_safe_objects(nomination)
         return self.render(self.context(nomination.trip, review_page=True, nomination=nomination, trip=nomination.trip,
                                         trip_data=services.trip_data(nomination.trip), form=confirmation_form,
                                         review_values=values, signature_data_url=values["signature"], review_token=token,
+                                        has_attachment=bool(attachment_data), attachment_data_url=attachment_data,
+                                        attachment_mime=getattr(form, "attachment_mime", ""),
+                                        attachment_size=len(getattr(form, "attachment_bytes", None) or b""),
+                                        attachment_label=services.trip_data(nomination.trip).get("attachment_label", ""),
                                         student_name=nomination.student_name, group_name=nomination.group_name),
                            template="participants/elite_trips/consent_review.html")
 
@@ -412,7 +477,7 @@ class TripConsentDetailView(PrivateTripView):
             pk = services._id(pk)
         except ValidationError:
             raise Http404 from None
-        return get_object_or_404(services.scoped_consents(self.request.user).select_related("nomination__trip"), pk=pk)
+        return get_object_or_404(services.scoped_consents(self.request.user).select_related("nomination__trip").defer("attachment"), pk=pk)
 
     def get(self, request, pk):
         consent = self.consent(pk)
@@ -434,4 +499,30 @@ class TripConsentPDFView(TripConsentDetailView):
             return HttpResponse("تعذر إنشاء ملف PDF الآن. حاول لاحقًا؛ الاستمارة المحفوظة لم تتغير.", status=503)
         response = HttpResponse(body, content_type="application/pdf")
         response["Content-Disposition"] = 'attachment; filename="trip-consent-{}.pdf"'.format(consent.reference)
+        return response
+
+
+class TripConsentAttachmentView(TripConsentDetailView):
+    """The final binary SELECT repeats current actor/owner authorization."""
+    def get(self, request, pk):
+        from .elite_trip_attachments import MAX_OUTPUT_BYTES
+        try:
+            pk = services._id(pk)
+        except ValidationError:
+            raise Http404 from None
+        record = services.scoped_consents(request.user).filter(pk=pk).values(
+            "attachment", "attachment_mime", "attachment_sha256", "reference",
+        ).first()
+        if record is None or not record["attachment"]:
+            raise Http404
+        body = bytes(record["attachment"])
+        mime = record["attachment_mime"]
+        if (mime not in ("image/jpeg", "image/png", "image/webp", "application/pdf")
+                or len(body) > MAX_OUTPUT_BYTES
+                or hashlib.sha256(body).hexdigest() != record["attachment_sha256"]):
+            raise ValidationError("تعذر التحقق من سلامة المرفق المحفوظ؛ لم يتغير السجل.")
+        extension = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "application/pdf": "pdf"}[mime]
+        response = HttpResponse(body, content_type=mime)
+        response["Content-Disposition"] = 'attachment; filename="trip-attachment-{}.{}"'.format(record["reference"], extension)
+        response["Content-Security-Policy"] = "default-src 'none'; sandbox"
         return response

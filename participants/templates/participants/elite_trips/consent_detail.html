@@ -5,4 +5,12 @@
 <header class="et-hero et-no-print"><p class="et-eyebrow">رحّال / الرد المحفوظ</p><h1>استمارة ولي الأمر</h1><p>تم تسجيل هذا القرار عبر حساب الطالب؛ لم يُتحقق من هوية ولي الأمر.</p><p class="et-muted">عرض للرد المحفوظ والنسخة المعتمدة، دون تعديل أو مسح. مرجع الاستمارة أدناه هو مرجع السجل المحفوظ.</p></header>
 <div class="et-actions et-no-print" style="margin-bottom:20px"><a class="et-button et-button--primary" href="{% url 'participants:trip_consent_pdf' consent.pk %}">تنزيل الاستمارة PDF</a>{% if request.user.role == 'general_supervisor' %}<a class="et-button" href="{% url 'participants:elite_trip_responses' trip.pk %}">متابعة ردود الرحلة</a>{% else %}<a class="et-button" href="{% url 'participants:student_trips' %}">رحلاتي</a>{% endif %}</div>
 <section class="et-panel"><header class="et-snapshot-heading"><img src="{% static 'images/logo.png' %}" alt="شعار رحّال"><div><h2>استمارة رحلة النخبة</h2><p class="et-muted">نسخة الرد المحفوظة · {{ decision_label }}</p></div></header>{% include "participants/elite_trips/_consent_snapshot.html" %}</section>
+{% if has_attachment %}
+<section class="et-panel et-no-print" aria-labelledby="et-saved-attachment-title">
+  <h2 id="et-saved-attachment-title">المرفق المحفوظ</h2>
+  <p>{{ attachment_label|default:"المرفق" }}</p>
+  <p class="et-hint">التنزيل خاص بصاحب الاستمارة والمشرف العام، ويحتاج إلى اتصال وتحقق من صلاحية الحساب. لا يُدمج الملف في وثيقة الاستمارة PDF.</p>
+  {% if attachment_download_url %}<a class="et-button" href="{{ attachment_download_url }}">تنزيل المرفق المحفوظ</a>{% else %}<p class="et-error">تعذر توفير رابط التنزيل المحمي؛ لم يتغير الرد المحفوظ.</p>{% endif %}
+</section>
+{% endif %}
 {% endblock %}

@@ -7,15 +7,19 @@ from decimal import Decimal
 
 from django import forms
 from django.core.exceptions import ValidationError
+from django.forms.utils import ErrorDict
 from PIL import Image, ImageChops
 
+from .elite_trip_attachments import (MAX_ATTACHMENT_DATA_LENGTH, normalize_attachment,
+                                     decode_attachment_data, attachment_data_url)
 from .models import EliteTrip, Group, GuardianTripConsent
 
 SIGNATURE_PREFIX = "data:image/png;base64,"
 MAX_SIGNATURE_BASE64 = 250 * 1024
 MAX_SIGNATURE_BYTES = 180 * 1024
 TRIP_FIELDS = ("title", "date", "time", "location", "fee", "meeting_point",
-               "departure_time", "return_time", "instructions", "details", "scope_group")
+               "departure_time", "return_time", "instructions", "details", "scope_group",
+               "student_visibility", "require_attachment", "attachment_label")
 CONSENT_FIELDS = ("decision", "guardian_name", "guardian_relation", "notes", "declaration_accepted", "signature")
 
 
@@ -90,11 +94,22 @@ class EliteTripForm(forms.ModelForm):
     def __init__(self, *args, require_complete=False, **kwargs):
         super().__init__(*args, **kwargs)
         self.require_complete = require_complete
+        # Old POSTs have no visibility control. Missing means the historical ALL,
+        # not an empty choice (and not the current instance's previous setting).
+        visibility_name = self.add_prefix("student_visibility")
+        if self.is_bound and visibility_name not in self.data:
+            self.data = self.data.copy()
+            self.data[visibility_name] = EliteTrip.StudentVisibility.ALL
         self.fields["scope_group"].queryset = Group.objects.order_by("name", "pk")
         self.fields["scope_group"].empty_label = "كل البيئات"
         for name in TRIP_FIELDS:
-            self.fields[name].required = require_complete and name not in ("instructions", "details", "scope_group")
+            self.fields[name].required = require_complete and name not in (
+                "instructions", "details", "scope_group", "require_attachment", "attachment_label",
+            )
             self.fields[name].error_messages["required"] = "هذا الحقل مطلوب لاعتماد الرحلة."
+        self.fields["student_visibility"].required = True
+        self.fields["require_attachment"].required = False
+        self.fields["attachment_label"].required = False
         self.fields["fee"].min_value = Decimal("0")
         self.fields["fee"].widget.attrs["min"] = "0"
 
@@ -105,6 +120,11 @@ class EliteTripForm(forms.ModelForm):
             raise ValidationError("للرحلة في يوم واحد: يجب أن يكون الانطلاق قبل بدء الرحلة أو معه، والعودة بعد بدء الرحلة.")
         if data.get("fee") is not None and data["fee"] < 0:
             self.add_error("fee", "الرسوم لا يمكن أن تكون سالبة؛ صفر يعني رحلة مجانية.")
+        if data.get("require_attachment"):
+            if not data.get("attachment_label"):
+                self.add_error("attachment_label", "اكتب اسم المرفق المطلوب عند تفعيل طلب المرفق.")
+        else:
+            data["attachment_label"] = ""
         return data
 
 
@@ -119,6 +139,54 @@ class GuardianTripConsentForm(forms.Form):
                                              error_messages={"required": "يجب قبول إقرار ولي الأمر قبل المراجعة."})
     signature = forms.CharField(max_length=MAX_SIGNATURE_BASE64 + len(SIGNATURE_PREFIX), widget=forms.HiddenInput,
                                 label="التوقيع", error_messages={"required": "ارسم توقيع ولي الأمر قبل المراجعة."})
+    attachment = forms.FileField(required=False, label="المرفق المطلوب", widget=forms.FileInput(attrs={
+        "accept": "image/jpeg,image/png,image/webp,application/pdf",
+    }), help_text="مرفق واحد: صورة JPEG أو PNG أو WebP حتى 5 ميبيبايت، أو PDF حتى ميبيبايت واحدة و10 صفحات. الحد بعد المعالجة ميبيبايت واحدة.")
+    attachment_data = forms.CharField(required=False, strip=False, max_length=MAX_ATTACHMENT_DATA_LENGTH,
+                                      widget=forms.HiddenInput, label="المرفق المراجع")
+
+    def __init__(self, *args, require_attachment=False, attachment_label="",
+                 allow_reviewed_attachment=False, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.require_attachment = require_attachment
+        self.attachment_label = attachment_label
+        self.allow_reviewed_attachment = allow_reviewed_attachment
+        self.signature_bytes = None
+        self.attachment_bytes = None
+        self.attachment_mime = ""
+        self.fields["attachment"].label = attachment_label or "المرفق المطلوب"
+
+    def full_clean(self):
+        if not self.is_bound:
+            return super().full_clean()
+        # Preflight before ANY field decoding: MultiValueDict.get() would silently
+        # choose the last duplicate upload, making review intent ambiguous.
+        self._errors = ErrorDict(renderer=self.renderer)
+        self.cleaned_data = {}
+        field_names = {self.add_prefix(name): name for name in self.fields}
+        for source in (self.data, self.files):
+            if hasattr(source, "getlist"):
+                for name in source:
+                    if len(source.getlist(name)) > 1:
+                        self.add_error(field_names.get(name), "أُرسل الحقل أكثر من مرة؛ أعد فتح الاستمارة.")
+        upload_name = self.add_prefix("attachment")
+        hidden_name = self.add_prefix("attachment_data")
+        for name in self.files:
+            if name != upload_name:
+                self.add_error(None, "لا تقبل الاستمارة ملفات إضافية؛ أرفق ملفًا واحدًا في حقل المرفق.")
+        if self.data.get(upload_name):
+            self.add_error("attachment", "أرسل المرفق كملف واحد لا كحقل نصي.")
+        has_upload = upload_name in self.files
+        has_hidden = bool(self.data.get(hidden_name))
+        if not self.require_attachment and (has_upload or has_hidden):
+            self.add_error("attachment", "هذه الرحلة لا تطلب مرفقًا؛ لا ترسل أي ملف أو بيانات مرفق.")
+        if has_hidden and not self.allow_reviewed_attachment:
+            self.add_error("attachment_data", "ارفع المرفق أولًا للمراجعة؛ لا تقبل بيانات مرفق مخفية في هذه الخطوة.")
+        if has_upload and has_hidden:
+            self.add_error("attachment", "أُرسل ملف وبيانات مرفق معًا؛ أعد رفع ملف واحد للمراجعة.")
+        if self._errors:
+            return
+        return super().full_clean()
 
     def clean_signature(self):
         self.signature_bytes = normalize_signature(self.cleaned_data["signature"])
@@ -126,9 +194,22 @@ class GuardianTripConsentForm(forms.Form):
 
     def clean(self):
         data = super().clean()
-        # Duplicate scalar form fields are not an unambiguous reviewed decision.
-        if hasattr(self.data, "getlist"):
-            for name in CONSENT_FIELDS:
-                if len(self.data.getlist(name)) > 1:
-                    self.add_error(name, "أُرسل الحقل أكثر من مرة؛ أعد فتح الاستمارة.")
+        if not self.require_attachment:
+            data["attachment_data"] = ""
+            return data
+        if "attachment" in self.errors or "attachment_data" in self.errors:
+            return data
+        upload = data.get("attachment")
+        hidden = data.get("attachment_data", "")
+        if not upload and not hidden:
+            self.add_error("attachment", "أرفق الملف المطلوب قبل مراجعة القرار وإرساله.")
+            return data
+        try:
+            normalized = normalize_attachment(upload) if upload else decode_attachment_data(hidden)
+        except ValidationError as error:
+            self.add_error("attachment" if upload else "attachment_data", error)
+            return data
+        self.attachment_bytes = normalized.body
+        self.attachment_mime = normalized.mime
+        data["attachment_data"] = attachment_data_url(normalized.body, normalized.mime)
         return data

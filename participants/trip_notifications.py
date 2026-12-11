@@ -30,7 +30,10 @@ def emit_trip_notifications(trip):
         EliteTripNotification.Kind.CLOSED: f"أُغلقت رحلة «{title}». لا تُقبل ردود جديدة، ويبقى السجل السابق محفوظًا.",
         EliteTripNotification.Kind.CANCELLED: f"أُلغيت رحلة «{title}». لا تُقبل ردود جديدة، ويبقى السجل السابق محفوظًا.",
     }
-    for nomination_id, selected in trip.nominations.filter(frozen_member=True).order_by("pk").values_list("pk", "is_selected"):
+    audience = trip.nominations.filter(frozen_member=True)
+    if trip.student_visibility == "selected":
+        audience = audience.filter(is_selected=True)
+    for nomination_id, selected in audience.order_by("pk").values_list("pk", "is_selected"):
         kind = (EliteTripNotification.Kind.NOMINATED if selected else EliteTripNotification.Kind.NOT_NOMINATED
                 ) if trip.status == EliteTrip.Status.APPROVED else trip.status
         EliteTripNotification.objects.using(alias).get_or_create(

@@ -14,6 +14,7 @@
       <div><dt>الصفة المقر بها</dt><dd>{{ guardian_relation_label }}</dd></div>
       <div class="et-wide"><dt>ملاحظات ولي الأمر</dt><dd>{{ consent.notes|default:"لا توجد ملاحظات" }}</dd></div>
       <div class="et-wide"><dt>إقرار ولي الأمر</dt><dd>{% if consent.declaration_accepted %}{{ declaration_text }}{% else %}لم يُسجل قبول الإقرار{% endif %}</dd></div>
+      <div class="et-wide"><dt>المرفق المحفوظ مع الرد</dt><dd>{% if has_attachment %}تم حفظ المرفق: {{ attachment_label|default:"المرفق" }}. الملف منفصل ولا يُدمج في هذه الوثيقة.{% else %}لا يوجد مرفق محفوظ مع هذا الرد.{% endif %}</dd></div>
     </dl>
     <h3 style="margin-top:20px">التوقيع المحفوظ</h3>
     {% if signature_data_url %}<img class="et-signature-preview" src="{{ signature_data_url }}" alt="توقيع ولي الأمر المحفوظ بعد التحقق والتطبيع">{% else %}<p class="et-error">تعذر عرض التوقيع المحفوظ. لا يعني ذلك حذف الرد أو تغيير القرار.</p>{% endif %}

@@ -436,10 +436,14 @@ SUBMISSION_FORMAT_EXTENSIONS = {
 | fee | DecimalField8أرقام ومنزلتان،nullableللمسودة،MinValueValidator0وقيدelite_trip_nonnegative_fee؛ صفر مجاني |
 | instructions / details | TextFieldبحد3000/5000 |
 | scope_group | FKGroupPROTECTnullable؛NULLكل البيئات |
+| student_visibility | CharField12بخياريall/selectedوافتراضيall؛ ظهور الحالة للمرشحين وغيرهم داخل النطاق أو للمرشحين فقط |
+| require_attachment / attachment_label | BooleanFieldافتراضيFalse وCharField150معblank؛ طلب مرفق واحد واسم مخصص مطلوب عند التفعيل |
 | status / version | draft/approved/closed/cancelled؛نسخةPositiveIntegerافتراضي1وقيدelite_trip_valid_status |
 | snapshot / snapshot_sha256 | JSONFieldوبصمة64حرفًا غير قابلين للتحرير؛ ثابتان بعد الاعتماد |
 | created_by / approved_by | FKUserSET_NULLلحفظ المرجع إن أزيل الحساب |
 | approved_at / created_at / updated_at | وقت الاعتماد وauto_now_addوauto_now؛الترتيب الأحدث ثمpk |
+
+أضافت `0033_elite_trip_visibility_attachments` الحقول الثلاثة وقيد `elite_trip_valid_visibility` لقيمall/selected. تثبت الإعدادات الجديدة فيsnapshotعند الاعتماد، ولا تغير العضوية المجمدة أو المنافسة. الهجرة إضافة فقط بلاRunPython؛ الرحلات القديمة تبقىallوبلا طلب مرفق، ولا تعاد كتابة لقطاتها أو بصماتها.
 
 ### EliteTripNomination — اختيار وعضوية تاريخية
 
@@ -448,6 +452,10 @@ trip وparticipantعلاقتاFKPROTECTباسميnominationsوtrip_nominations؛
 ### GuardianTripConsent — رد ولي محفوظ
 
 nominationOneToOnePROTECTباسمconsent؛ ردواحدلكلدعوة. referenceUUIDفريدافتراضيuuid4وغيرقابل للتحرير. decisionyes/noبحد3،guardian_name100وguardian_relationfather/mother/guardianبحد10،notes1500اختيارية،declaration_acceptedBooleanويُفرضTrueبقيد. signatureBinaryFieldغيرقابل للتحريرPNGخاص، لاImageFieldأوmediaعام. signature_sha256/trip_sha256/content_sha256بصمات64حرفًا. verification_methodثابتaccount_declarationغيرقابل للتحرير؛ لاOTPأوشهادة. submitted_byFKUserSET_NULLبوصفهحسابالطالب،submitted_atauto_now_add. قيودelite_consent_valid_decision/relation/declaration_required/account_declarationتفرضالقيمحتىخارجالنموذج. ترتيبأحدثردثمpk.
+
+تضيف0033 `attachment` مننوعBinaryFieldغيرقابل للتحرير معnull/blankوافتراضيNone، و`attachment_mime` مننوعCharField50 و`attachment_sha256` مننوعCharField64، كلاهماblankوافتراضيه نص فارغ. الملف خاص داخل الرد بحد محفوظ1MiB، لاFileFieldأوmediaأوتخزين عامأوstagingدائمأوجلسة؛ لا يكتب الرد في قاعدة البيانات قبل التأكيد. قد يستخدم محلل رفعDjangoملفًا مؤقتًا خاصًا أثناء الطلب. الصور تُحفظJPEGبعد التطبيع، وPDFيبقى ملفًا محدودًا مفحوصًا. البصمة والنوع يدخلان رمز المراجعة وcontent_sha256عند وجود ملف فقط؛ حساب المحتوى بلا مرفق كما كان، ولا إعادة حفظ للردود السابقة أو مرفق رجعي.
+
+شرط المرفق منsnapshotتفرضه خدمة الرد قبل الحفظ وتحت الأقفال للقرارينyes/no؛ عند عدم الطلب لا يحفظ ملف إضافي. قوائم العام والطالب تؤجلsignature/attachment، ومتابعة البيئةvaluesمحددة لا تختارblobأوmetadataالملف. التنزيل للعام أو الطالب المالك غير الملغى فقط، مع إعادة التفويضفيSQLقبل البايتات؛ [حدود الصيغ والخصوصية](elite-trip-consents.md#المرفق-المطلوب-وحدوده--11-ديسمبر2026).
 
 ### EliteTripAudit — أحداث الإدارة والرد
 

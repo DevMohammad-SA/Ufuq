@@ -190,3 +190,7 @@ View يحسب الفرق (`new_points - old_points`) ويطبّقه مرة وا�
 - تظل هجرتا إعادة تصميم الصيغ `0016` و`0017` **بلا** تحويل للقيَم المركبة
   القديمة؛ وجود `RunPython` في `0019` لا يصلح تلك القيَم. راجع
   [`known-limitations.md`](known-limitations.md).
+
+### خيارات الرحلة والمرفق — هجرة0033، 11 ديسمبر2026
+
+`0033_elite_trip_visibility_attachments` تعتمد0032، وتضيفstudent_visibilityبقيميall/selectedوافتراضيall، وrequire_attachmentافتراضيFalse، وattachment_labelاختياريًا حتى150حرفًا إلىEliteTrip، وقيدelite_trip_valid_visibility. تضيفattachmentBinaryFieldخاصًا nullableوافتراضيNone، وattachment_mime/attachment_sha256فارغين افتراضيًا إلىGuardianTripConsent. إضافة حقول وقيد فقط بلاRunPythonأوتحويل بيانات؛ لا إعادة كتابة لقطات أو بصمات أوردود أوطلب مرفق رجعي. تبقى الرحلات القديمةallوبلا طلب ملف، وحسابcontent_sha256بلا مرفق كما كان. تفاصيل سياسة القراءة والمراجعة والتنزيل المحمي في[استمارات الرحلة](elite-trip-consents.md).
