@@ -20,8 +20,8 @@
   <p class="et-hint">الملاحظات اختيارية، بحد أقصى ١٥٠٠ حرف، وتظهر للمشرف العام مع قرارك. صفة ولي الأمر إقرار منك وليست إثباتًا موثّقًا.</p>
   {% if trip_data.require_attachment %}
   <section aria-labelledby="et-attachment-title">
-    <h3 id="et-attachment-title">{{ trip_data.attachment_label|default:"المرفق المطلوب" }} <span aria-hidden="true">*</span></h3>
-    <p class="et-notice">المرفق إلزامي للقرارين موافق وغير موافق. اختر ملفًا واحدًا: صورة JPEG أو PNG أو WEBP حتى 5 MiB، أو PDF حتى 1 MiB وبحد أقصى 10 صفحات. حد الملف المحفوظ بعد المعالجة 1 MiB؛ يتحقق الخادم من الملف قبل المراجعة.</p>
+    <h3 id="et-attachment-title">{{ trip_data.attachment_label|default:"المرفق المطلوب" }}</h3>
+    <p class="et-notice">المرفق مطلوب عند الموافقة على مشاركة الطالب فقط؛ عدم الموافقة لا يتطلب مرفقًا. عند إرفاق ملف، اختر صورة JPEG أو PNG أو WEBP حتى 5 MiB، أو PDF حتى 1 MiB وبحد أقصى 10 صفحات. حد الملف المحفوظ بعد المعالجة 1 MiB؛ يتحقق الخادم من الملف قبل المراجعة.</p>
     {{ form.attachment_data }}
     {% if attachment_resume_token %}<input type="hidden" name="attachment_resume_token" value="{{ attachment_resume_token }}">{% else %}
     {% include "participants/elite_trips/_field.html" with field=form.attachment wide=True %}
@@ -53,7 +53,7 @@
   <label class="et-check" for="{{ form.declaration_accepted.id_for_label }}" style="margin-top:20px">{{ form.declaration_accepted }}<span>{{ declaration_text }}</span></label>
   {% for message in form.declaration_accepted.errors %}<p class="et-error">{{ message }}</p>{% endfor %}
   <p class="et-notice" style="margin-top:18px">{{ privacy_text }}</p>
-  <div class="et-actions"><button class="et-button et-button--primary" type="submit" data-signature-review-button disabled>مراجعة القرار والتوقيع{% if trip_data.require_attachment %} والمرفق{% endif %} قبل الإرسال</button><a class="et-button" href="{% url 'participants:student_trips' %}">العودة إلى رحلاتي</a></div>
+  <div class="et-actions"><button class="et-button et-button--primary" type="submit" data-signature-review-button disabled>مراجعة القرار والتوقيع قبل الإرسال</button><a class="et-button" href="{% url 'participants:student_trips' %}">العودة إلى رحلاتي</a></div>
   <p class="et-hint">هذه الخطوة تعرض المراجعة فقط؛ لا يُحفظ الرد إلا بعد التأكيد النهائي في الصفحة التالية. بعد الحفظ لا يمكن تعديل الرد أو مسحه من الواجهة.</p>
   <p class="et-submit-status" data-submit-status role="status" aria-live="polite"></p>
   <noscript><p class="et-notice et-notice--error">JavaScript مطلوب لرسم التوقيع ومراجعته. لا يمكن إرسال استمارة موقعة من هذا المتصفح وهو معطّل؛ لم يتم حفظ أي رد.</p></noscript>

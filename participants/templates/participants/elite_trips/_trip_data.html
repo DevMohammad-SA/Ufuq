@@ -19,7 +19,7 @@
   <div class="et-wide"><dt>ظهور الرحلة للطالب</dt><dd>{% if trip_data.student_visibility == 'selected' %}المرشحون فقط ضمن نطاق الرحلة المعتمد{% else %}المرشحون وغير المرشحين ضمن نطاق الرحلة المعتمد{% endif %}؛ الطلاب المؤهلون داخل النطاق فقط، واستمارة ولي الأمر للمرشحين وحدهم.</dd></div>
   {% endif %}
   {% if trip_data.require_attachment %}
-  <div class="et-wide"><dt>المرفق المطلوب</dt><dd>{{ trip_data.attachment_label|default:"المرفق" }} — إلزامي قبل المراجعة والإرسال للقرارين موافق وغير موافق.</dd></div>
+  <div class="et-wide"><dt>المرفق المطلوب</dt><dd>{{ trip_data.attachment_label|default:"المرفق" }} — مطلوب عند الموافقة على المشاركة فقط؛ عدم الموافقة لا يتطلب مرفقًا.</dd></div>
   {% elif request.user.role == 'general_supervisor' %}
   <div><dt>طلب مرفق</dt><dd>غير مطلوب</dd></div>
   {% endif %}

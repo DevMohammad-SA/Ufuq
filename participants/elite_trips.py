@@ -459,8 +459,9 @@ def consent_form(trip, data=None, files=None, *, allow_reviewed_attachment=False
 
 def _ensure_attachment_policy(trip, form):
     required = trip_data(trip).get("require_attachment", False) is True
-    if required and not getattr(form, "attachment_bytes", None):
-        raise ValidationError("أرفق الملف المطلوب قبل مراجعة الاستمارة وإرسالها.")
+    if (required and form.cleaned_data.get("decision") == GuardianTripConsent.Decision.YES
+            and not getattr(form, "attachment_bytes", None)):
+        raise ValidationError("أرفق الملف المطلوب عند الموافقة على المشاركة قبل مراجعة الاستمارة وإرسالها.")
     if not required and getattr(form, "attachment_bytes", None):
         raise ValidationError("هذه الرحلة لا تطلب مرفقًا؛ لم يُحفظ ملف إضافي.")
 

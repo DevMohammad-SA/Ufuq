@@ -352,7 +352,7 @@ class EliteTripAttachmentFlowTests(TripOptionsFixtureMixin, TestCase):
                 self.assertEqual(list(Path(directory).rglob("*")), [])
                 self.assert_private(response)
 
-    def test_required_attachment_is_enforced_for_both_yes_and_no_before_review(self):
+    def test_required_attachment_is_enforced_only_for_yes_before_review(self):
         trip = self.attachment_trip()
         for decision in ("yes", "no"):
             with self.subTest(decision=decision):
@@ -361,8 +361,14 @@ class EliteTripAttachmentFlowTests(TripOptionsFixtureMixin, TestCase):
                 before = self.domain_state()
                 response = student.post(self.url("trip_invitation", n), self.consent_data(decision=decision))
                 self.assertEqual(response.status_code, 200)
-                self.assertTrue(response.context["form"].errors)
-                self.assertFalse(reviewed_fields(response).get("review_token"))
+                if decision == "yes":
+                    self.assertIn("attachment", response.context["form"].errors)
+                    self.assertFalse(reviewed_fields(response).get("review_token"))
+                else:
+                    self.assertFalse(response.context["form"].errors)
+                    self.assertTrue(response.context["review_page"])
+                    self.assertTrue(reviewed_fields(response).get("review_token"))
+                    self.assertIsNone(response.context["form"].attachment_bytes)
                 self.assertEqual(self.domain_state(), before)
         consent, _, _ = self.attachment_reply(trip, decision="no")
         self.assertEqual(consent.decision, "no")
@@ -529,6 +535,236 @@ class EliteTripAttachmentFlowTests(TripOptionsFixtureMixin, TestCase):
         self.assertEqual(self.domain_state(), before)
         trip.refresh_from_db()
         self.assertEqual((trip.snapshot, trip.snapshot_sha256), (frozen, fingerprint))
+
+
+class EliteTripDeclineAttachmentTests(TripOptionsFixtureMixin, TestCase):
+    """Declining waives only a missing attachment, not review or validation."""
+
+    def review_without_attachment(self, trip, participant=None, *, decision="no"):
+        nomination = self.nomination(trip, participant)
+        student = self.login(nomination.participant.user)
+        before = self.domain_state()
+        with CaptureQueriesContext(connection) as captured:
+            response = student.post(self.url("trip_invitation", nomination),
+                self.consent_data(decision=decision))
+        self.assertEqual(response.status_code, 200)
+        self.assertTemplateUsed(response, "participants/elite_trips/consent_review.html")
+        self.assertTrue(response.context["review_page"])
+        self.assertFalse(response.context["form"].errors)
+        self.assertIsNone(response.context["form"].attachment_bytes)
+        self.assertEqual(response.context["form"].attachment_mime, "")
+        self.assertFalse(response.context["has_attachment"])
+        self.assertRegex(response.content.decode(), r"<button\b[^>]*\bdata-final-button\b")
+        self.assertNotContains(response, "لم يتوفر المرفق المطلوب")
+        self.assertNotContains(response, "أرفق الملف المطلوب عند الموافقة")
+        self.assert_no_writes(captured)
+        self.assertEqual(self.domain_state(), before)
+        self.assert_private(response)
+        fields = reviewed_fields(response)
+        self.assertEqual(fields["attachment_data"], "")
+        self.assertTrue(fields["signature"])
+        self.assertTrue(fields["review_token"])
+        fields.update(action="submit", confirm="yes")
+        return student, nomination, fields, response
+
+    def assert_rejected_without_writes(self, student, nomination, data, *, status=200, field=None):
+        before = self.domain_state()
+        with CaptureQueriesContext(connection) as captured:
+            response = student.post(self.url("trip_invitation", nomination), data)
+        self.assertEqual(response.status_code, status, response.content[:700])
+        if field:
+            self.assertIn(field, response.context["form"].errors)
+        self.assertFalse(reviewed_fields(response).get("review_token"))
+        self.assert_no_writes(captured)
+        self.assertEqual(self.domain_state(), before)
+        self.assert_private(response)
+        return response
+
+    def test_decline_without_file_reviews_saves_and_repeats_idempotently(self):
+        trip = self.attachment_trip()
+        student, nomination, fields, _ = self.review_without_attachment(trip)
+        form = services.consent_form(trip, fields, allow_reviewed_attachment=True)
+        self.assertTrue(form.is_valid(), form.errors)
+        payload = services.consent_payload(form)
+        self.assertNotIn("attachment_sha256", payload)
+        self.assertNotIn("attachment_mime", payload)
+        binding = signing.loads(fields["review_token"], salt=services.REVIEW_SALT, max_age=900)
+        self.assertEqual(binding, {"user": nomination.participant.user_id,
+            "nomination": nomination.pk, "trip": trip.snapshot_sha256,
+            "payload": services.digest(payload)})
+
+        response = student.post(self.url("trip_invitation", nomination), fields)
+        self.assertEqual(response.status_code, 302)
+        consent = GuardianTripConsent.objects.get(nomination=nomination)
+        self.assertEqual(response.url, self.url("trip_consent_detail", consent))
+        self.assertEqual(consent.decision, "no")
+        self.assertIsNone(consent.attachment)
+        self.assertEqual(consent.attachment_mime, "")
+        self.assertEqual(consent.attachment_sha256, "")
+        self.assertEqual(consent.content_sha256, services.digest({"binding": binding, "payload": payload}))
+        self.assertEqual(consent.trip_sha256, trip.snapshot_sha256)
+        self.assertEqual(consent.signature_sha256, hashlib.sha256(bytes(consent.signature)).hexdigest())
+        self.assertTrue(consent.declaration_accepted)
+        self.assertEqual(consent.submitted_by_id, nomination.participant.user_id)
+        self.assert_private(response)
+
+        before = self.domain_state()
+        with CaptureQueriesContext(connection) as captured:
+            repeated = student.post(self.url("trip_invitation", nomination), fields)
+        self.assertEqual(repeated.status_code, 302)
+        self.assertEqual(repeated.url, response.url)
+        self.assert_no_writes(captured)
+        self.assertEqual(self.domain_state(), before)
+        self.assertEqual(GuardianTripConsent.objects.filter(nomination=nomination).count(), 1)
+
+    def test_changing_decline_to_yes_requires_file_and_fresh_review(self):
+        trip = self.attachment_trip()
+        student, nomination, fields, _ = self.review_without_attachment(trip)
+        self.assert_rejected_without_writes(student, nomination,
+            {**fields, "decision": "yes"}, field="attachment")
+        self.assert_rejected_without_writes(student, nomination,
+            self.consent_data(decision="yes"), field="attachment")
+        changed = self.assert_rejected_without_writes(student, nomination,
+            {**fields, "decision": "yes", "attachment": image_file()}, status=400)
+        self.assertContains(changed, "تغيّرت بيانات القرار بعد المراجعة", status_code=400)
+        self.assertFalse(GuardianTripConsent.objects.filter(nomination=nomination).exists())
+
+        student, nomination, fresh, _ = self.attachment_review(trip, decision="yes")
+        self.assertNotEqual(fresh["review_token"], fields["review_token"])
+        response = student.post(self.url("trip_invitation", nomination), fresh)
+        self.assertEqual(response.status_code, 302)
+        consent = GuardianTripConsent.objects.get(nomination=nomination)
+        self.assertEqual(consent.decision, "yes")
+        self.assertEqual(bytes(consent.attachment), data_url_parts(fresh["attachment_data"])[0])
+
+    def test_optional_decline_file_is_preserved_and_decision_changes_stay_bound(self):
+        for decision, changed_decision in (("no", "yes"), ("yes", "no")):
+            with self.subTest(decision=decision):
+                trip = self.attachment_trip()
+                student, nomination, fields, review = self.attachment_review(trip, decision=decision)
+                body, mime = data_url_parts(fields["attachment_data"])
+                fingerprint = hashlib.sha256(body).hexdigest()
+                self.assertTrue(review.context["has_attachment"])
+                self.assertContains(review, "إثبات مصطنع")
+                form = services.consent_form(trip, fields, allow_reviewed_attachment=True)
+                self.assertTrue(form.is_valid(), form.errors)
+                payload = services.consent_payload(form)
+                self.assertEqual(payload["decision"], decision)
+                self.assertEqual(payload["attachment_sha256"], fingerprint)
+                self.assertEqual(payload["attachment_mime"], mime)
+                binding = signing.loads(fields["review_token"], salt=services.REVIEW_SALT, max_age=900)
+                self.assertEqual(binding["payload"], services.digest(payload))
+                changed = self.assert_rejected_without_writes(student, nomination,
+                    {**fields, "decision": changed_decision}, status=400)
+                self.assertContains(changed, "تغيّرت بيانات القرار بعد المراجعة", status_code=400)
+                self.assertFalse(changed.context["attachment_resume_token"])
+
+                response = student.post(self.url("trip_invitation", nomination), fields)
+                self.assertEqual(response.status_code, 302)
+                consent = GuardianTripConsent.objects.get(nomination=nomination)
+                self.assertEqual(consent.decision, decision)
+                self.assertEqual(bytes(consent.attachment), body)
+                self.assertEqual(consent.attachment_mime, mime)
+                self.assertEqual(consent.attachment_sha256, fingerprint)
+                self.assertEqual(consent.content_sha256, services.digest({"binding": binding, "payload": payload}))
+
+    def test_frozen_attachment_policy_survives_live_flag_changes_in_both_directions(self):
+        for required in (True, False):
+            with self.subTest(frozen_requires_attachment=required):
+                trip = self.attachment_trip() if required else self.approved_trip()
+                frozen, fingerprint = trip.snapshot, trip.snapshot_sha256
+                student, nomination, fields, _ = self.review_without_attachment(trip)
+                # Change only the live model after review, not the approved snapshot.
+                EliteTrip.objects.filter(pk=trip.pk).update(require_attachment=not required)
+                trip.refresh_from_db()
+                self.assertIs(services.consent_form(trip).require_attachment, required)
+                self.review_without_attachment(trip)
+                if required:
+                    self.assert_rejected_without_writes(student, nomination,
+                        self.consent_data(decision="yes"), field="attachment")
+                    self.assert_rejected_without_writes(student, nomination,
+                        {**fields, "decision": "yes"}, field="attachment")
+                    # A declined optional file is still accepted with a now-false live flag.
+                    self.attachment_review(trip, decision="no")
+                    yes_student, yes_nomination, yes_fields, _ = self.attachment_review(trip, self.b[0])
+                else:
+                    # A now-true live flag cannot authorize unrequested files, even for no.
+                    for decision in ("no", "yes"):
+                        self.assert_rejected_without_writes(student, nomination,
+                            self.consent_data(decision=decision, attachment=image_file()), field="attachment")
+                    yes_student, yes_nomination, yes_fields, _ = self.review_without_attachment(
+                        trip, self.b[0], decision="yes")
+
+                self.assertEqual(student.post(self.url("trip_invitation", nomination), fields).status_code, 302)
+                declined = GuardianTripConsent.objects.get(nomination=nomination)
+                self.assertEqual(declined.decision, "no")
+                self.assertIsNone(declined.attachment)
+                self.assertEqual((declined.attachment_mime, declined.attachment_sha256), ("", ""))
+                self.assertEqual(yes_student.post(self.url("trip_invitation", yes_nomination), yes_fields).status_code, 302)
+                accepted = GuardianTripConsent.objects.get(nomination=yes_nomination)
+                self.assertEqual(accepted.decision, "yes")
+                self.assertEqual(bool(accepted.attachment), required)
+                trip.refresh_from_db()
+                self.assertEqual((trip.snapshot, trip.snapshot_sha256), (frozen, fingerprint))
+                self.assertEqual((declined.trip_sha256, accepted.trip_sha256), (fingerprint, fingerprint))
+
+    def test_service_policy_accepts_unconfigured_decline_but_still_rejects_yes_or_unrequested_file(self):
+        trip = self.attachment_trip()
+        nomination = self.nomination(trip)
+        EliteTrip.objects.filter(pk=trip.pk).update(require_attachment=False)
+        declined_data = self.consent_data(decision="no")
+        declined_form = GuardianTripConsentForm(declined_data)
+        yes_form = GuardianTripConsentForm(self.consent_data())
+        self.assertTrue(declined_form.is_valid(), declined_form.errors)
+        self.assertTrue(yes_form.is_valid(), yes_form.errors)
+        before = self.domain_state()
+        with CaptureQueriesContext(connection) as captured:
+            token = services.make_review_token(self.a[0].user, nomination, declined_form)
+            with self.assertRaises(ValidationError):
+                services.make_review_token(self.a[0].user, nomination, yes_form)
+        self.assert_no_writes(captured)
+        self.assertEqual(self.domain_state(), before)
+        consent, created = services.submit_consent(self.a[0].user, nomination.pk,
+            {**declined_data, "action": "submit", "confirm": "yes", "review_token": token})
+        self.assertTrue(created)
+        self.assertEqual(consent.decision, "no")
+        self.assertIsNone(consent.attachment)
+
+        unrequested_trip = self.approved_trip()
+        unrequested_nomination = self.nomination(unrequested_trip)
+        EliteTrip.objects.filter(pk=unrequested_trip.pk).update(require_attachment=True)
+        file_form = GuardianTripConsentForm(self.consent_data(decision="no"),
+            {"attachment": image_file()}, require_attachment=True)
+        self.assertTrue(file_form.is_valid(), file_form.errors)
+        before = self.domain_state()
+        with CaptureQueriesContext(connection) as captured:
+            with self.assertRaises(ValidationError):
+                services.make_review_token(self.a[0].user, unrequested_nomination, file_form)
+        self.assert_no_writes(captured)
+        self.assertEqual(self.domain_state(), before)
+
+    def test_decline_cannot_bypass_malformed_files_duplicate_decisions_signature_or_declaration(self):
+        trip = self.attachment_trip()
+        student, nomination, fields, _ = self.review_without_attachment(trip)
+        for action, base in (("review", self.consent_data(decision="no")), ("submit", fields)):
+            cases = [
+                ("duplicate ending no", {"decision": ["yes", "no"]}, "decision"),
+                ("duplicate ending yes", {"decision": ["no", "yes"]}, "decision"),
+                ("missing signature", {"signature": ""}, "signature"),
+                ("blank signature", {"signature": signature_png(blank=True)}, "signature"),
+                ("missing declaration", {"declaration_accepted": ""}, "declaration_accepted"),
+            ]
+            if action == "review":
+                cases.append(("malformed optional upload", {"attachment": SimpleUploadedFile(
+                    "synthetic-broken.png", b"not an image", content_type="image/png")}, "attachment"))
+            else:
+                cases.append(("malformed optional hidden bytes",
+                    {"attachment_data": "data:image/jpeg;base64,%%%"}, "attachment_data"))
+            for label, changes, field in cases:
+                with self.subTest(action=action, case=label):
+                    self.assert_rejected_without_writes(student, nomination,
+                        {**base, **changes}, field=field)
+        self.assertFalse(GuardianTripConsent.objects.filter(nomination=nomination).exists())
 
 
 class EliteTripAttachmentValidationTests(TripOptionsFixtureMixin, TestCase):

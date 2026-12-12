@@ -204,7 +204,8 @@ class GuardianTripConsentForm(forms.Form):
         upload = data.get("attachment")
         hidden = data.get("attachment_data", "")
         if not upload and not hidden:
-            self.add_error("attachment", "أرفق الملف المطلوب قبل مراجعة القرار وإرساله.")
+            if data.get("decision") == GuardianTripConsent.Decision.YES:
+                self.add_error("attachment", "أرفق الملف المطلوب عند الموافقة على المشاركة قبل مراجعة القرار وإرساله.")
             return data
         try:
             normalized = normalize_attachment(upload) if upload else decode_attachment_data(hidden)
