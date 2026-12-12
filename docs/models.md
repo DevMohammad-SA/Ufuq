@@ -433,7 +433,8 @@ SUBMISSION_FORMAT_EXTENSIONS = {
 |---|---|
 | title / location / meeting_point | CharFieldبحد150/250/250؛ الاسم والموقع والتجمع |
 | date / time / departure_time / return_time | DateField/TimeFieldاختيارية في المسودة؛ يتطلبها الاعتماد |
-| fee | DecimalField8أرقام ومنزلتان،nullableللمسودة،MinValueValidator0وقيدelite_trip_nonnegative_fee؛ صفر مجاني |
+| fee | DecimalField8أرقام ومنزلتان،nullable؛ يلزم للاعتماد عند الإظهار فقط، معMinValueValidator0وقيدelite_trip_nonnegative_fee؛ صفر يظهر مجانيًا إذا كانت الرسوم ظاهرة |
+| hide_fee | BooleanFieldافتراضيFalse؛ إخفاء خانة الرسوم من الاستمارة مع بقاء المبلغ محفوظًا، ويثبت في لقطة الاعتماد |
 | instructions / details | TextFieldبحد3000/5000 |
 | scope_group | FKGroupPROTECTnullable؛NULLكل البيئات |
 | student_visibility | CharField12بخياريall/selectedوافتراضيall؛ ظهور الحالة للمرشحين وغيرهم داخل النطاق أو للمرشحين فقط |
@@ -444,6 +445,8 @@ SUBMISSION_FORMAT_EXTENSIONS = {
 | approved_at / created_at / updated_at | وقت الاعتماد وauto_now_addوauto_now؛الترتيب الأحدث ثمpk |
 
 أضافت `0033_elite_trip_visibility_attachments` الحقول الثلاثة وقيد `elite_trip_valid_visibility` لقيمall/selected. تثبت الإعدادات الجديدة فيsnapshotعند الاعتماد، ولا تغير العضوية المجمدة أو المنافسة. الهجرة إضافة فقط بلاRunPython؛ الرحلات القديمة تبقىallوبلا طلب مرفق، ولا تعاد كتابة لقطاتها أو بصماتها.
+
+تضيف `0034_elite_trip_hide_fee` الحقل `hide_fee` فقط بافتراضيFalse وبلاRunPython. تحفظه `TRIP_FIELDS` كقيمة منطقية فيsnapshot؛ اللقطة القديمة التي تفتقده تعني الرسوم ظاهرة، دون الرجوع إلى الحقل الحي أو إعادة كتابة البصمات. لا يغيّر الإخفاء المبلغ أو التحقق من عدم سالبية أي مبلغ مدخل.
 
 ### EliteTripNomination — اختيار وعضوية تاريخية
 

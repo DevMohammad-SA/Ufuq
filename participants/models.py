@@ -890,6 +890,7 @@ class EliteTrip(models.Model):
     location = models.CharField(max_length=250, blank=True, verbose_name="مكان الرحلة")
     fee = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True,
                               validators=[MinValueValidator(Decimal("0"))], verbose_name="الرسوم بالريال")
+    hide_fee = models.BooleanField(default=False, verbose_name="إخفاء الرسوم من الاستمارة")
     meeting_point = models.CharField(max_length=250, blank=True, verbose_name="نقطة التجمع")
     departure_time = models.TimeField(null=True, blank=True, verbose_name="وقت الانطلاق")
     return_time = models.TimeField(null=True, blank=True, verbose_name="وقت العودة")

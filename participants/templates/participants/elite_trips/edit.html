@@ -15,6 +15,11 @@
       {% include "participants/elite_trips/_field.html" with field=form.time %}
       {% include "participants/elite_trips/_field.html" with field=form.location wide=True %}
       {% include "participants/elite_trips/_field.html" with field=form.fee %}
+      <div class="et-field">
+        <label class="et-check" for="{{ form.hide_fee.id_for_label }}">{{ form.hide_fee }}<span>إخفاء الرسوم من الاستمارة</span></label>
+        <p class="et-hint">عند التفعيل لا تظهر خانة الرسوم أو مبلغها في دعوة ولي الأمر أو المراجعة أو الرد المحفوظ وPDF. يمكن ترك المبلغ فارغًا؛ إخفاؤه لا يعني أن الرحلة مجانية.</p>
+        {% for message in form.hide_fee.errors %}<span class="et-error">{{ message }}</span>{% endfor %}
+      </div>
       {% include "participants/elite_trips/_field.html" with field=form.scope_group %}
       {% include "participants/elite_trips/_field.html" with field=form.meeting_point wide=True %}
       {% include "participants/elite_trips/_field.html" with field=form.departure_time %}
@@ -39,7 +44,7 @@
       {% include "participants/elite_trips/_field.html" with field=form.attachment_label wide=True %}
     </div>
     <p class="et-hint">عند تفعيل الطلب، يلزم مرفق صالح قبل المراجعة والتأكيد للقرارين موافق وغير موافق. اكتب اسمًا واضحًا للمرفق، مثل «صورة الإثبات». عند عدم التفعيل لا تجمع الاستمارة مرفقًا إضافيًا.</p>
-    <p class="et-hint">تثبت إعدادات الظهور والمرفق في النسخة المعتمدة ولا تتغير بعد الاعتماد؛ حفظ المسودة وحده لا يتيح الدعوات.</p>
+    <p class="et-hint">تثبت إعدادات الظهور والرسوم والمرفق في النسخة المعتمدة ولا تتغير بعد الاعتماد؛ حفظ المسودة وحده لا يتيح الدعوات.</p>
   </section>
   <section class="et-panel" aria-labelledby="et-roster-title">
     <div class="et-heading"><h2 id="et-roster-title">اختيار المرشحين</h2><span class="et-badge">مسودة · النسخة {{ version }}</span></div>

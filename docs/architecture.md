@@ -194,3 +194,9 @@ View يحسب الفرق (`new_points - old_points`) ويطبّقه مرة وا�
 ### خيارات الرحلة والمرفق — هجرة0033، 11 ديسمبر2026
 
 `0033_elite_trip_visibility_attachments` تعتمد0032، وتضيفstudent_visibilityبقيميall/selectedوافتراضيall، وrequire_attachmentافتراضيFalse، وattachment_labelاختياريًا حتى150حرفًا إلىEliteTrip، وقيدelite_trip_valid_visibility. تضيفattachmentBinaryFieldخاصًا nullableوافتراضيNone، وattachment_mime/attachment_sha256فارغين افتراضيًا إلىGuardianTripConsent. إضافة حقول وقيد فقط بلاRunPythonأوتحويل بيانات؛ لا إعادة كتابة لقطات أو بصمات أوردود أوطلب مرفق رجعي. تبقى الرحلات القديمةallوبلا طلب ملف، وحسابcontent_sha256بلا مرفق كما كان. تفاصيل سياسة القراءة والمراجعة والتنزيل المحمي في[استمارات الرحلة](elite-trip-consents.md).
+
+### ظهور الرسوم — هجرة0034، 12 ديسمبر2026
+
+`0034_elite_trip_hide_fee` تعتمد0033 وتضيف `EliteTrip.hide_fee` مننوعBooleanFieldافتراضيFalse فقط، بلاRunPython. يدخل `TRIP_FIELDS` ويحفظه `trip_data` كقيمة منطقية في لقطة الاعتماد؛ القراءة بعد الاعتماد منsnapshot وحدها، وغيابه في لقطة قديمة يبقي الرسوم ظاهرة دون تغيير بصماتها.
+
+يفرض `EliteTripForm` مبلغًا غير سالب عند الإظهار للاعتماد، ويسمح بالفراغ عند الإخفاء دون تصفير مبلغ مدخل. يتحكم `_trip_data.html` في توليد الخانة للدعوة والمراجعة والرد وPDF؛ محركPDFالمستقل يستخدم القالب نفسه، ولا يعتمد الإخفاء علىCSS أو تغيير سياق الصلاحيات. يبقى مدخل المبلغ في `edit.html` للعام.

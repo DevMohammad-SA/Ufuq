@@ -19,7 +19,7 @@ MAX_SIGNATURE_BASE64 = 250 * 1024
 MAX_SIGNATURE_BYTES = 180 * 1024
 TRIP_FIELDS = ("title", "date", "time", "location", "fee", "meeting_point",
                "departure_time", "return_time", "instructions", "details", "scope_group",
-               "student_visibility", "require_attachment", "attachment_label")
+               "student_visibility", "require_attachment", "attachment_label", "hide_fee")
 CONSENT_FIELDS = ("decision", "guardian_name", "guardian_relation", "notes", "declaration_accepted", "signature")
 
 
@@ -104,7 +104,7 @@ class EliteTripForm(forms.ModelForm):
         self.fields["scope_group"].empty_label = "كل البيئات"
         for name in TRIP_FIELDS:
             self.fields[name].required = require_complete and name not in (
-                "instructions", "details", "scope_group", "require_attachment", "attachment_label",
+                "instructions", "details", "scope_group", "require_attachment", "attachment_label", "hide_fee", "fee",
             )
             self.fields[name].error_messages["required"] = "هذا الحقل مطلوب لاعتماد الرحلة."
         self.fields["student_visibility"].required = True
@@ -120,6 +120,8 @@ class EliteTripForm(forms.ModelForm):
             raise ValidationError("للرحلة في يوم واحد: يجب أن يكون الانطلاق قبل بدء الرحلة أو معه، والعودة بعد بدء الرحلة.")
         if data.get("fee") is not None and data["fee"] < 0:
             self.add_error("fee", "الرسوم لا يمكن أن تكون سالبة؛ صفر يعني رحلة مجانية.")
+        if self.require_complete and not data.get("hide_fee") and data.get("fee") is None and "fee" not in self.errors:
+            self.add_error("fee", "هذا الحقل مطلوب لاعتماد الرحلة.")
         if data.get("require_attachment"):
             if not data.get("attachment_label"):
                 self.add_error("attachment_label", "اكتب اسم المرفق المطلوب عند تفعيل طلب المرفق.")
