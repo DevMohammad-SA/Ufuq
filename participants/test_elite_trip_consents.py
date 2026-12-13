@@ -786,7 +786,7 @@ class EliteTripDatabaseTests(EliteTripFixtureMixin, TestCase):
             return execute(sql, params, many, context)
         with connection.execute_wrapper(observe):
             page = self.client.get(self.url("elite_trip_responses", trip), {"group": self.group_a.pk, "status": "yes"})
-        self.assertEqual(page.context["kpis"], {"selected": 26, "yes": 1, "no": 1, "pending": 24})
+        self.assertEqual(page.context["kpis"], {"selected": 26, "answered": 2, "yes": 1, "no": 1, "pending": 24})
         self.assertEqual(page.context["filtered_count"], 1)
         self.assertTrue(sqls)
         for sql in sqls:

@@ -4,10 +4,10 @@
 {% include "participants/elite_trips/_errors.html" %}
 {% if trip.status == 'draft' %}
 <ol class="et-steps" aria-label="مراحل إعداد الرحلة"><li>١ · إعداد المسودة</li><li aria-current="step">٢ · مراجعة النسخة المحفوظة</li><li>٣ · اعتماد وإتاحة الدعوات</li></ol>
-<p class="et-notice">هذه المراجعة للنسخة المحفوظة فقط. الاعتماد يثبت تفاصيل الرحلة وقائمة الطلاب المشمولين؛ لا يمكن تعديلها بعد الاعتماد.</p>
-{% else %}<p class="et-notice et-notice--success">هذه تفاصيل الرحلة وقائمة النطاق وقت الاعتماد. تغير ترتيب الطالب أو بيئته لاحقًا لا يغير هذه النسخة، ولا تتاح إعادة تحريرها.</p>{% endif %}
+<p class="et-notice">هذه المراجعة للنسخة المحفوظة فقط. الاعتماد يثبت التفاصيل واللقطة الأصلية للطلاب والنطاق؛ تبقى اللقطة ثابتة، ويمكن تعديل الظهور والقائمة التشغيلية للترشيحات لاحقًا ما دامت الرحلة معتمدة مفتوحة.</p>
+{% else %}<p class="et-notice">هذه اللقطة الأصلية للتفاصيل والطلاب والنطاق وقت الاعتماد، وليست القائمة التشغيلية الحالية. تغير ترتيب الطالب أو بيئته أو ترشيحه لاحقًا لا يغيّر هذه اللقطة. تعديل الظهور والقائمة التشغيلية متاح للرحلة المعتمدة المفتوحة فقط، دون تغيير الردود والوثائق المحفوظة.</p>{% endif %}
 <section class="et-panel"><h2>تفاصيل الرحلة</h2>{% include "participants/elite_trips/_trip_data.html" %}</section>
-<section class="et-panel"><div class="et-heading"><h2>قائمة النطاق النهائي</h2><div class="et-counts"><span>المشمولون: <strong>{{ roster_count }}</strong></span><span>المرشحون: <strong>{{ selected_count }}</strong></span></div></div>
+<section class="et-panel"><div class="et-heading"><h2>{% if trip.status == 'draft' %}قائمة النطاق النهائي{% else %}قائمة النطاق في اللقطة الأصلية{% endif %}</h2><div class="et-counts"><span>المشمولون: <strong>{{ roster_count }}</strong></span><span>المرشحون: <strong>{{ selected_count }}</strong></span></div></div>
 {% regroup rows by group_name as review_groups %}
 {% for group in review_groups %}
 <section class="et-group"><header class="et-group-heading"><h3>{{ group.grouper }}</h3><span class="et-badge">{{ group.list|length }} طالبًا ضمن النطاق</span></header><ul class="et-list" style="padding:12px 16px">
@@ -19,11 +19,11 @@
 <form class="et-panel" method="post" action="{% url 'participants:elite_trip_review' trip.pk %}" data-elite-post>
   {% csrf_token %}<input type="hidden" name="action" value="approve"><input type="hidden" name="version" value="{{ version }}">
   <h2>اعتماد الرحلة</h2>
-  <label class="et-check" for="et-approve-confirm"><input id="et-approve-confirm" type="checkbox" name="confirm" value="yes" required data-final-confirm><span>راجعت التفاصيل والنطاق والمرشحين، وأؤكد اعتماد هذه النسخة وإتاحة الدعوات عبر حسابات الطلاب. أفهم أن النسخة لن تكون قابلة للتعديل.</span></label>
+  <label class="et-check" for="et-approve-confirm"><input id="et-approve-confirm" type="checkbox" name="confirm" value="yes" required data-final-confirm><span>راجعت التفاصيل والنطاق والمرشحين، وأؤكد اعتماد هذه النسخة وإتاحة الدعوات عبر حسابات الطلاب. أفهم أن اللقطة الأصلية ستبقى ثابتة، وأن تعديل الظهور والترشيحات لاحقًا يخص القائمة التشغيلية فقط.</span></label>
   <div class="et-actions" style="margin-top:16px"><button class="et-button et-button--primary" type="submit" data-final-button>تأكيد اعتماد الرحلة وإتاحة الدعوات</button><a class="et-button" href="{% url 'participants:elite_trip_edit' trip.pk %}">العودة لتعديل المسودة</a></div>
   <p class="et-submit-status" data-submit-status role="status" aria-live="polite"></p>
 </form>
 {% elif trip.status == 'draft' %}<div class="et-notice et-notice--error">الاعتماد غير متاح لهذه النسخة. أكمل الحقول المطلوبة والترشيحات واحفظ المسودة ثم راجعها مجددًا.</div><a class="et-button" href="{% url 'participants:elite_trip_edit' trip.pk %}">العودة إلى المسودة</a>
-{% else %}<a class="et-button et-button--primary" href="{% url 'participants:elite_trip_responses' trip.pk %}">متابعة الردود والوثائق</a>{% endif %}
+{% else %}<a class="et-button et-button--primary" href="{% url 'participants:elite_trip_responses' trip.pk %}">متابعة الردود والوثائق</a>{% if trip.status == 'approved' %}<a class="et-button" href="{% url 'participants:elite_trip_manage' trip.pk %}">تعديل الظهور والترشيحات</a>{% endif %}{% endif %}
 <a class="et-button" href="{% url 'participants:elite_trip_list' %}">قائمة الرحلات</a>
 {% endblock %}

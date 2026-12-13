@@ -150,7 +150,7 @@ class EliteTripListView(PrivateTripView):
         services._require_actor(request.user)
         trips = EliteTrip.objects.annotate(
             selected_count=Count("nominations", filter=Q(nominations__is_selected=True, nominations__frozen_member=True), distinct=True),
-            response_count=Count("nominations__consent", distinct=True),
+            response_count=Count("nominations__consent", filter=Q(nominations__is_selected=True, nominations__frozen_member=True), distinct=True),
         )
         # Draft selected count is staged rather than frozen.
         for trip in trips:
@@ -184,12 +184,16 @@ class EliteTripEditView(PrivateTripView):
 
     def get(self, request, pk):
         trip = self.trip(pk)
+        if trip.status == EliteTrip.Status.APPROVED:
+            return redirect("participants:elite_trip_manage", pk=pk)
         if trip.status != EliteTrip.Status.DRAFT:
             return redirect("participants:elite_trip_review", pk=pk)
         return self.render(self.edit_context(trip))
 
     def post(self, request, pk):
         trip = self.trip(pk)
+        if trip.status != EliteTrip.Status.DRAFT or trip.approved_at is not None:
+            raise ValidationError("تعديل المسودة متاح قبل الاعتماد فقط؛ تعديل الظهور والترشيحات له صفحة مستقلة للرحلة المعتمدة المفتوحة.")
         form = EliteTripForm(request.POST, instance=trip)
         if not form.is_valid():
             return self.render(self.edit_context(self.trip(pk), form=form), status=200)
@@ -232,13 +236,21 @@ class EliteTripResponsesView(PrivateTripView):
     actions = ("close", "cancel")
 
     def response_context(self, trip, error=""):
-        nominations = list(trip.nominations.filter(frozen_member=True, is_selected=True).order_by("group_name", "rank_snapshot", "participant_id"))
+        nominations = list(trip.nominations.filter(frozen_member=True).filter(
+            Q(is_selected=True) | Q(consent__isnull=False),
+        ).order_by("group_name", "rank_snapshot", "participant_id"))
         # Do not join/load the private binary signature in the follow-up list.
         consents = {item.nomination_id: item for item in GuardianTripConsent.objects.filter(nomination__in=nominations).defer("signature", "attachment")}
-        counts = Counter(item.decision for item in consents.values())
+        active = [item for item in nominations if item.is_selected]
+        active_consents = [consents[item.pk] for item in active if item.pk in consents]
+        counts = Counter(item.decision for item in active_consents)
+        archived_count = sum(not item.is_selected and item.pk in consents for item in nominations)
         filters = {name: self.request.GET.get(name, "").strip() for name in ("group", "status", "q")}
         filters["q"] = filters["q"][:100]
-        groups = list(trip.snapshot.get("groups", []))
+        # Operational additions carry their own nomination metadata. Never alter
+        # or derive this filter solely from the original approval snapshot.
+        group_names = {item.group_snapshot_id: item.group_name for item in nominations if item.group_snapshot_id is not None}
+        groups = [{"id": pk, "name": name} for pk, name in sorted(group_names.items(), key=lambda item: (item[1], item[0]))]
         group_ids = {str(group["id"]) for group in groups}
         invalid = (any(len(self.request.GET.getlist(name)) > 1 for name in filters)
                    or (filters["group"] and filters["group"] not in group_ids)
@@ -256,6 +268,7 @@ class EliteTripResponsesView(PrivateTripView):
                 if filters["q"] and filters["q"].casefold() not in nomination.student_name.casefold() and filters["q"].casefold() not in code.casefold():
                     continue
                 rows.append({"nomination_id": nomination.pk, "participant_id": nomination.participant_id,
+                             "is_selected": nomination.is_selected,
                              "student_name": nomination.student_name, "student_code": code,
                              "group_id": nomination.group_snapshot_id, "group_name": nomination.group_name,
                              "points": nomination.points_snapshot, "rank": nomination.rank_snapshot,
@@ -266,8 +279,12 @@ class EliteTripResponsesView(PrivateTripView):
                              "notes_display": (consent.notes or "لا توجد ملاحظات") if consent else "بانتظار رد ولي الأمر",
                              "submitted_at": services.timezone.localtime(consent.submitted_at, services.RIYADH) if consent else None,
                              "consent_id": consent.pk if consent else None})
+        active_rows = [row for row in rows if row["is_selected"]]
+        archived_rows = [row for row in rows if not row["is_selected"]]
         return self.context(trip, trip=trip, trip_data=services.trip_data(trip), rows=rows, groups=groups, filters=filters,
-                            kpis={"selected": len(nominations), "yes": counts["yes"], "no": counts["no"], "pending": len(nominations) - len(consents)},
+                            active_rows=active_rows, archived_rows=archived_rows, archived_count=archived_count,
+                            active_filtered_count=len(active_rows), archived_filtered_count=len(archived_rows),
+                            kpis={"selected": len(active), "answered": len(active_consents), "yes": counts["yes"], "no": counts["no"], "pending": len(active) - len(active_consents)},
                             filtered_count=len(rows), version=trip.version, can_close=trip.status == EliteTrip.Status.APPROVED,
                             can_cancel=trip.status != EliteTrip.Status.CANCELLED, error=error or ("فلتر غير صالح؛ لم تُعرض بيانات خارج النطاق." if invalid else ""))
 

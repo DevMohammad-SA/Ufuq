@@ -1,0 +1,52 @@
+{% extends "participants/elite_trips/base.html" %}
+{% block elite_content %}
+<header class="et-hero"><p class="et-eyebrow">رحّال / إدارة الرحلة المعتمدة</p><h1>تعديل الظهور والترشيحات</h1><p>{{ trip.title }} · {{ trip.get_status_display }} · النسخة {{ version }}</p><p class="et-muted">تعديل القائمة التشغيلية فقط؛ تفاصيل الرحلة واللقطة الأصلية والردود والتواقيع والوثائق المحفوظة تبقى ثابتة.</p></header>
+{% include "participants/elite_trips/_errors.html" %}
+<div class="et-actions"><a class="et-button" href="{% url 'participants:elite_trip_responses' trip.pk %}">متابعة الردود والأرشيف</a><a class="et-button" href="{% url 'participants:elite_trip_review' trip.pk %}">عرض اللقطة الأصلية</a><a class="et-button" href="{% url 'participants:elite_trip_list' %}">قائمة الرحلات</a></div>
+{% if can_update %}
+<section data-elite-roster>
+<form method="post" action="{% url 'participants:elite_trip_manage' trip.pk %}" data-elite-post>
+  {% csrf_token %}<input type="hidden" name="action" value="update"><input type="hidden" name="version" value="{{ version }}">
+  <section class="et-panel" aria-labelledby="et-manage-visibility-title">
+    <h2 id="et-manage-visibility-title">ظهور الرحلة</h2>
+    {% include "participants/elite_trips/_field.html" with field=form.student_visibility %}
+    <p class="et-hint">«المرشحون وغير المرشحين ضمن نطاق الرحلة» يعرض دعوة للمرشح وبطاقة تحفيزية لغير المرشح. «المرشحون فقط» يخفي الرحلة عن غير المرشح. لا يتيح أي خيار استمارة جديدة لغير المرشح.</p>
+    <p class="et-notice">نطاق الرحلة المعتمد ثابت ولا يتوسع بهذا التعديل. يمكنك إضافة الطلاب المؤهلين ضمنه أو إزالة ترشيح طالب. الإزالة لا تحذف رد ولي الأمر أو توقيعه أو وثائقه؛ يبقى الرد المحفوظ في الأرشيف.</p>
+  </section>
+  <section class="et-panel" aria-labelledby="et-manage-roster-title">
+    <div class="et-heading"><h2 id="et-manage-roster-title">القائمة التشغيلية للترشيحات</h2><span class="et-badge">رحلة معتمدة · النسخة {{ version }}</span></div>
+    <p class="et-hint">علامة الاختيار تعني استمرار الترشيح، وإزالتها تعني إلغاء الترشيح من القائمة الحالية. تبقى اختيارات جميع الطلاب محفوظة عند البحث، بما فيها الاختيارات التاريخية لطلاب انتقلوا إلى بيئة أخرى. لا يُحفظ أي تعديل قبل التأكيد أدناه.</p>
+    <div class="et-filters">
+      <div class="et-field"><label for="et-manage-search">البحث باسم الطالب أو رمزه</label><input id="et-manage-search" type="search" data-roster-search placeholder="اسم الطالب أو الرمز الداخلي" autocomplete="off"></div>
+      <div class="et-field"><label for="et-manage-status">تصفية العرض حسب الترشيح</label><select id="et-manage-status" data-roster-status><option value="">كل الطلاب</option><option value="selected">مرشح</option><option value="unselected">غير مرشح</option></select></div>
+    </div>
+    <div class="et-counts" aria-live="polite"><span>كل الصفوف: <strong>{{ rows|length }}</strong></span><span>كل الاختيارات قبل الحفظ: <strong data-total-selected>{{ selected_count }}</strong></span><span>نتائج العرض: <strong data-visible-count>{{ rows|length }}</strong></span></div>
+    {% regroup rows by group_name as roster_groups %}
+    {% for group in roster_groups %}
+    <section class="et-group" data-roster-group aria-labelledby="et-manage-group-{{ forloop.counter }}">
+      <header class="et-group-heading"><h3 id="et-manage-group-{{ forloop.counter }}">{{ group.grouper|default:"بلا بيئة" }}</h3><span class="et-badge">{{ group.list|length }} طالبًا</span></header>
+      <table class="et-table"><caption>هذه اختيارات تشغيلية، وليست إعادة إصدار للقطة الاعتماد الأصلية.</caption><thead><tr><th scope="col">الطالب</th><th scope="col">الترشيح الحالي</th><th scope="col">حالة الرد</th><th scope="col">إمكانية الاختيار</th></tr></thead><tbody>
+      {% for row in group.list %}
+      <tr class="et-row{% if row.is_selected %} is-selected{% endif %}" data-roster-row data-search="{{ row.student_name }} P{{ row.participant_id }}" data-eligible="{{ row.eligible|yesno:'true,false' }}">
+        <td data-label="الطالب"><strong>{{ row.student_name }}</strong><span class="et-student-code">P{{ row.participant_id }}</span></td>
+        <td data-label="الترشيح الحالي"><label class="et-selection" for="et-manage-selected-{{ row.participant_id }}"><input id="et-manage-selected-{{ row.participant_id }}" type="checkbox" name="selected_ids" value="{{ row.participant_id }}"{% if row.is_selected %} checked{% endif %}{% if not row.can_select and not row.is_selected %} disabled{% endif %}><span data-selection-label>{% if row.is_selected %}مرشح{% else %}غير مرشح{% endif %}</span><span class="et-sr-only"> — {{ row.student_name }}</span></label></td>
+        <td data-label="حالة الرد"><span class="et-badge{% if row.has_response %} et-badge--yes{% endif %}">{% if row.has_response %}يوجد رد محفوظ{% else %}لا يوجد رد محفوظ{% endif %}</span>{% if row.has_response %}<span class="et-hint">يبقى الرد مؤرشفًا إذا أزلت الترشيح.</span>{% endif %}</td>
+        <td data-label="إمكانية الاختيار">{% if row.eligible and row.in_scope %}<span class="et-hint">مؤهل ضمن نطاق الرحلة</span>{% elif row.can_select %}<span class="et-hint">اختيار تاريخي؛ يمكنك إبقاؤه أو إزالته. إعادة إضافته بعد الحفظ تتطلب الأهلية ضمن النطاق.</span>{% else %}<span class="et-hint">غير مؤهل للإضافة حاليًا أو خارج النطاق المعتمد.{% if row.is_selected %} أزل هذا الاختيار لتصحيح الطلب.{% endif %}</span>{% endif %}</td>
+      </tr>
+      {% endfor %}
+      </tbody></table>
+    </section>
+    {% empty %}<p class="et-empty">لا يوجد طلاب متاحون في القائمة الحالية.</p>{% endfor %}
+    <p class="et-empty" data-no-results hidden>لا توجد نتائج مطابقة. الاختيارات المخفية لم تتغير.</p>
+  </section>
+  <section class="et-panel" aria-labelledby="et-manage-confirm-title">
+    <h2 id="et-manage-confirm-title">مراجعة التعديل وتأكيده</h2>
+    <p class="et-notice">راجع ظهور الرحلة وكل الاختيارات، لا نتائج البحث وحدها. الحفظ يشمل جميع الصفوف حتى المخفية؛ إضافة أو إزالة ترشيح لا تمحو ردًا محفوظًا ولا تغيّر اللقطة الأصلية.</p>
+    <label class="et-check" for="et-manage-confirm"><input id="et-manage-confirm" type="checkbox" name="confirm" value="yes" required data-final-confirm><span>راجعت سياسة الظهور والقائمة التشغيلية بكل البيئات، وأؤكد حفظ هذه الاختيارات بالنسخة {{ version }}. أفهم أن الردود والوثائق القديمة تبقى محفوظة.</span></label>
+    <div class="et-bar"><p>لا تظهر رسالة نجاح إلا بعد تأكيد الخادم للحفظ.</p><button class="et-button et-button--primary" type="submit" data-final-button>تأكيد حفظ الظهور والترشيحات</button><p class="et-submit-status" data-submit-status role="status" aria-live="polite"></p></div>
+  </section>
+</form>
+<noscript><p class="et-notice">البحث والعدادات التفاعلية تحتاج JavaScript؛ جميع الاختيارات والتأكيد قابلة للحفظ دونه.</p></noscript>
+</section>
+{% else %}<p class="et-notice et-notice--error">تغيّرت حالة الرحلة؛ التعديل متاح للرحلة المعتمدة المفتوحة فقط. لم يُحفظ الطلب. راجع حالة الرحلة والردود.</p>{% endif %}
+{% endblock %}

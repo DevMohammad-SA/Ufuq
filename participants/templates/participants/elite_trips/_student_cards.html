@@ -8,7 +8,7 @@
   {% for card in student_trip_cards %}
   <article id="trip-{{ card.trip_id|unlocalize }}" class="et-trip-card{% if not card.is_selected %} et-trip-card--unselected{% endif %}" aria-labelledby="et-trip-card-{{ card.nomination_id }}">
     <div class="et-heading">
-      <div><p class="et-eyebrow">{{ card.title }}</p><h3 id="et-trip-card-{{ card.nomination_id }}">{% if card.is_selected %}تهانينا! تم ترشيحك لرحلة النخبة{% else %}غير مرشح لهذه الرحلة{% endif %}</h3></div>
+      <div><p class="et-eyebrow">{{ card.title }}</p><h3 id="et-trip-card-{{ card.nomination_id }}">{% if card.archive_only %}رد سابق محفوظ{% elif card.is_selected %}تهانينا! تم ترشيحك لرحلة النخبة{% else %}غير مرشح لهذه الرحلة{% endif %}</h3></div>
       <span class="et-badge{% if card.is_selected %} et-badge--yes{% else %} et-badge--no{% endif %}">{{ card.status_label }}</span>
     </div>
     {% if card.date %}<p class="et-muted">موعد الرحلة: {{ card.date }}</p>{% endif %}
@@ -21,7 +21,9 @@
         {% elif card.invitation_url %}<a class="et-button et-button--primary" href="{{ card.invitation_url }}">تفاصيل الرحلة{% if card.can_reply %} واستمارة ولي الأمر{% endif %}</a>{% endif %}
       </div>
     {% else %}
-      <p>الفرصة أمامك! اجتهد واحصد المزيد من الأميال لتكون من المرشحين للرحلات القادمة.</p>
+      {% if card.archive_only %}<p>أُزيل ترشيحك لهذه الرحلة. يمكنك الرجوع إلى رد ولي الأمر السابق؛ لا توجد دعوة جديدة.</p>
+      {% else %}<p>الفرصة أمامك! اجتهد واحصد المزيد من الأميال لتكون من المرشحين للرحلات القادمة.</p>{% endif %}
+      {% if card.has_response and card.consent_url %}<div class="et-actions"><a class="et-button" href="{{ card.consent_url }}">عرض الرد المحفوظ</a></div>{% endif %}
     {% endif %}
   </article>
   {% endfor %}

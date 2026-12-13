@@ -155,7 +155,12 @@ class TripOptionsFixtureMixin(EliteTripFixtureMixin):
             self.assertIn('"role"', sql)
             self.assertIn('"user_id"', sql)
             self.assertIn('"frozen_member"', sql)
-            self.assertIn('"is_selected"', sql)
+            # Saved replies remain privately accessible after de-selection.
+            # Ownership, current account flags and published status still guard
+            # the same binary SELECT; current nomination is not archive access.
+            self.assertIn('"approved_at"', sql)
+            self.assertIn('"is_staff"', sql)
+            self.assertIn('"is_superuser"', sql)
             self.assertIn('"status"', sql)
             self.assertIn("WHERE", sql.upper())
 

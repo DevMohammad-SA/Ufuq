@@ -390,11 +390,19 @@ def student_safe_objects(nomination, consent=None):
     safe_nomination = copy(nomination)
     safe_trip = copy(nomination.trip)
     source = nomination.trip.snapshot
-    if nomination.is_selected:
+    if nomination.is_selected or consent is not None:
+        rows = [dict(item) for item in source.get("rows", []) if item["participant_id"] == nomination.participant_id]
+        if not rows:
+            rows = [{"participant_id": nomination.participant_id, "student_name": nomination.student_name,
+                     "student_code": "P{}".format(nomination.participant_id), "group_id": nomination.group_snapshot_id,
+                     "group_name": nomination.group_name, "points": nomination.points_snapshot,
+                     "rank": nomination.rank_snapshot, "is_selected": nomination.is_selected, "reason": nomination.reason}]
+        groups = [dict(item) for item in source.get("groups", []) if item["id"] == nomination.group_snapshot_id]
+        if not groups and nomination.group_snapshot_id is not None:
+            groups = [{"id": nomination.group_snapshot_id, "name": nomination.group_name}]
         safe_trip.snapshot = {"schema": source.get("schema", 1), "trip": dict(source.get("trip", {})),
                               "form": dict(source.get("form", {})),
-                              "groups": [dict(item) for item in source.get("groups", []) if item["id"] == nomination.group_snapshot_id],
-                              "rows": [dict(item) for item in source.get("rows", []) if item["participant_id"] == nomination.participant_id]}
+                              "groups": groups, "rows": rows}
     else:
         safe_trip.snapshot = {"trip": {name: source.get("trip", {}).get(name, "") for name in ("title", "date")}}
         for name in ("location", "meeting_point", "instructions", "details"):
@@ -410,9 +418,15 @@ def student_safe_objects(nomination, consent=None):
 
 def student_trip_cards(user):
     cards = []
-    for nomination in own_nominations(user).select_related("trip").order_by("-trip__approved_at", "-trip_id"):
-        consent = GuardianTripConsent.objects.filter(nomination=nomination).defer("signature", "attachment").first() if nomination.is_selected else None
+    if not can_use_student_trips(user):
+        return cards
+    operational = own_nominations(user)
+    archived_ids = scoped_consents(user).values("nomination_id")
+    query = EliteTripNomination.objects.filter(Q(pk__in=operational) | Q(pk__in=archived_ids))
+    for nomination in query.select_related("trip").order_by("-trip__approved_at", "-trip_id"):
+        consent = scoped_consents(user).filter(nomination=nomination).defer("signature", "attachment").first()
         can_reply = nomination.is_selected and nomination.trip.status == EliteTrip.Status.APPROVED and consent is None
+        archive_only = not nomination.is_selected and nomination.trip.student_visibility == "selected" and consent is not None
         nomination, safe_trip, consent = student_safe_objects(nomination, consent)
         cards.append({"nomination": nomination, "trip": nomination.trip, "consent": consent, "can_reply": can_reply,
                       "nomination_id": nomination.pk, "trip_id": nomination.trip_id,
@@ -420,6 +434,7 @@ def student_trip_cards(user):
                       "date": nomination.trip.snapshot.get("trip", {}).get("date", ""),
                       "status": nomination.trip.status, "status_label": nomination.trip.get_status_display(),
                       "is_selected": nomination.is_selected, "has_response": consent is not None,
+                      "archive_only": archive_only,
                       "consent_id": consent.pk if consent else None,
                       "invitation_url": reverse("participants:trip_invitation", args=[nomination.pk]) if nomination.is_selected else "",
                       "consent_url": reverse("participants:trip_consent_detail", args=[consent.pk]) if consent else "",
@@ -441,11 +456,12 @@ def scoped_consents(user):
     current = User.objects.filter(pk=actor.pk, role=actor.role, is_active=True)
     if actor.role == Role.GENERAL_SUPERVISOR:
         return GuardianTripConsent.objects.filter(Exists(current), nomination__frozen_member=True,
-            nomination__is_selected=True, nomination__trip__approved_at__isnull=False)
+            nomination__trip__approved_at__isnull=False)
     if actor.role == Role.PARTICIPANT and not actor.is_staff and not actor.is_superuser:
         return GuardianTripConsent.objects.filter(
             Exists(current.filter(is_staff=False, is_superuser=False)),
-            nomination__in=own_nominations(actor, selected=True))
+            nomination__participant__user_id=actor.pk, nomination__frozen_member=True,
+            nomination__trip__status__in=STUDENT_VISIBLE_STATUSES, nomination__trip__approved_at__isnull=False)
     return GuardianTripConsent.objects.none()
 
 
@@ -480,8 +496,13 @@ def consent_payload(form):
 
 
 def _review_binding(user, nomination, form):
-    return {"user": user.pk, "nomination": nomination.pk, "trip": nomination.trip.snapshot_sha256,
-            "payload": digest(consent_payload(form))}
+    binding = {"user": user.pk, "nomination": nomination.pk, "trip": nomination.trip.snapshot_sha256,
+               "payload": digest(consent_payload(form))}
+    # Legacy trips/replies keep their exact digest shape. After the first
+    # operational revision, removing and re-adding cannot revive an old review.
+    if EliteTripAudit.objects.filter(trip_id=nomination.trip_id, event="published_updated").exists():
+        binding["trip_version"] = nomination.trip.version
+    return binding
 
 
 def make_review_token(user, nomination, form):

@@ -1,0 +1,14 @@
+{% load tz %}
+<div class="et-group">
+  <table class="et-table et-response-table"><caption>{% if archived %}ردود محفوظة لطلاب أُزيل ترشيحهم؛ لا تُحسب ضمن مؤشرات المرشحين الحاليين.{% else %}ملاحظات ولي الأمر محفوظة كما أرسلها، للموافق وغير الموافق، وتظهر مباشرة دون فتح الاستمارة.{% endif %}</caption><thead><tr><th scope="col">الطالب</th><th scope="col">البيئة</th><th scope="col">حالة ولي الأمر</th><th scope="col">ملاحظات ولي الأمر</th><th scope="col">الاستمارة</th></tr></thead><tbody>
+  {% for row in rows %}
+  <tr>
+    <td data-label="الطالب"><strong>{{ row.student_name }}</strong>{% if not row.is_selected %} <span class="et-badge">أرشيف · أُزيل الترشيح</span>{% endif %}<span class="et-student-code">{{ row.student_code }} · {{ row.points }} نقطة · الترتيب {{ row.rank }}</span></td>
+    <td data-label="البيئة">{{ row.group_name }}</td>
+    <td data-label="حالة ولي الأمر"><span class="et-badge{% if row.decision == 'yes' %} et-badge--yes{% elif row.decision == 'no' %} et-badge--no{% endif %}">{{ row.decision_label }}</span>{% if row.submitted_at %}<span class="et-hint">{% timezone "Asia/Riyadh" %}{{ row.submitted_at|date:"Y/m/d H:i" }}{% endtimezone %} · الرياض</span>{% endif %}</td>
+    <td data-label="ملاحظات ولي الأمر"><span class="et-prewrap">{% if row.decision == 'pending' %}بانتظار رد ولي الأمر{% elif row.notes %}{{ row.notes }}{% else %}لا توجد ملاحظات{% endif %}</span></td>
+    <td data-label="الاستمارة">{% if row.consent_id %}<div class="et-actions"><a class="et-button" href="{% url 'participants:trip_consent_detail' row.consent_id %}">معاينة الاستمارة<span class="et-sr-only"> — {{ row.student_name }}</span></a><a class="et-button" href="{% url 'participants:trip_consent_pdf' row.consent_id %}">تنزيل PDF<span class="et-sr-only"> — {{ row.student_name }}</span></a></div>{% else %}<span class="et-muted">لا يوجد رد محفوظ</span>{% endif %}</td>
+  </tr>
+  {% empty %}<tr><td colspan="5">لا توجد نتائج تطابق فلاتر العرض.</td></tr>{% endfor %}
+  </tbody></table>
+</div>

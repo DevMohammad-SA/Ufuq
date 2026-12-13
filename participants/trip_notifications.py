@@ -12,7 +12,7 @@ from . import elite_trips as services
 from .models import EliteTrip, EliteTripNotification
 
 
-def emit_trip_notifications(trip):
+def emit_trip_notifications(trip, *, nomination_ids=None):
     """Called only after saving the version, under the caller's trip lock/atomic.
 
     The frozen nomination roster, not live membership or ranking, owns events.
@@ -31,6 +31,8 @@ def emit_trip_notifications(trip):
         EliteTripNotification.Kind.CANCELLED: f"أُلغيت رحلة «{title}». لا تُقبل ردود جديدة، ويبقى السجل السابق محفوظًا.",
     }
     audience = trip.nominations.filter(frozen_member=True)
+    if nomination_ids is not None:
+        audience = audience.filter(pk__in=nomination_ids)
     if trip.student_visibility == "selected":
         audience = audience.filter(is_selected=True)
     for nomination_id, selected in audience.order_by("pk").values_list("pk", "is_selected"):
@@ -44,12 +46,14 @@ def emit_trip_notifications(trip):
 
 def own_trip_notifications(user):
     """No related model is loaded; ownership uses the existing fresh-user scope."""
-    return EliteTripNotification.objects.filter(nomination__in=services.own_nominations(user))
+    return EliteTripNotification.objects.filter(nomination__in=services.own_nominations(user)).exclude(
+        Q(kind=EliteTripNotification.Kind.NOMINATED, nomination__is_selected=False)
+        | Q(kind=EliteTripNotification.Kind.NOT_NOMINATED, nomination__is_selected=True))
 
 
 def trip_attention_count(user):
     """Distinct trips needing either an invitation response or an event read."""
-    unread = EliteTripNotification.objects.filter(nomination_id=OuterRef("pk"), read_at__isnull=True)
+    unread = own_trip_notifications(user).filter(nomination_id=OuterRef("pk"), read_at__isnull=True)
     return services.own_nominations(user).annotate(_has_unread=Exists(unread)).filter(
         Q(is_selected=True, trip__status=EliteTrip.Status.APPROVED, consent__isnull=True) | Q(_has_unread=True),
     ).order_by().values("trip_id").distinct().count()

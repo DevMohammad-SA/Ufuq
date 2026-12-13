@@ -21,6 +21,7 @@ from .elite_trip_views import (
     StudentTripsView, TripInvitationView, TripConsentDetailView, TripConsentPDFView,
     TripNotificationsView, TripNotificationReadView, TripConsentAttachmentView,
 )
+from .elite_trip_update_views import EliteTripManageView
 
 app_name = "participants"
 
@@ -39,6 +40,7 @@ urlpatterns = [
     path("elite-trip-attendance/", views.EliteTripAttendanceView.as_view(), name="elite_trip_attendance"),
     path("elite-trips/", EliteTripListView.as_view(), name="elite_trip_list"),
     path("elite-trips/<int:pk>/edit/", EliteTripEditView.as_view(), name="elite_trip_edit"),
+    path("elite-trips/<int:pk>/manage/", EliteTripManageView.as_view(), name="elite_trip_manage"),
     path("elite-trips/<int:pk>/review/", EliteTripReviewView.as_view(), name="elite_trip_review"),
     path("elite-trips/<int:pk>/responses/", EliteTripResponsesView.as_view(), name="elite_trip_responses"),
     path("my-trips/", StudentTripsView.as_view(), name="student_trips"),
