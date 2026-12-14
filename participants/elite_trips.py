@@ -581,6 +581,8 @@ def consent_document_context(consent):
             "has_attachment": bool(consent.attachment_sha256),
             "attachment_label": trip_data(trip).get("attachment_label", ""),
             "attachment_download_url": reverse("participants:trip_consent_attachment", args=[consent.pk]) if consent.attachment_sha256 else "",
+            "attachment_preview_url": (reverse("participants:trip_consent_attachment", args=[consent.pk]) + "?preview=1"
+                if consent.attachment_sha256 and consent.attachment_mime in ("image/jpeg", "image/png", "image/webp") else ""),
             "submitted_at": timezone.localtime(consent.submitted_at, RIYADH),
             "decision_label": consent.get_decision_display(), "guardian_relation_label": consent.get_guardian_relation_display(),
             **document_texts(trip)}

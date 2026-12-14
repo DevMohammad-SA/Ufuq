@@ -523,6 +523,10 @@ class TripConsentAttachmentView(TripConsentDetailView):
     """The final binary SELECT repeats current actor/owner authorization."""
     def get(self, request, pk):
         from .elite_trip_attachments import MAX_OUTPUT_BYTES
+        preview_values = request.GET.getlist("preview")
+        if preview_values and preview_values != ["1"]:
+            raise ValidationError("خيار المعاينة غير صالح؛ أعد فتح رابط المرفق من الاستمارة.")
+        preview = bool(preview_values)
         try:
             pk = services._id(pk)
         except ValidationError:
@@ -539,7 +543,10 @@ class TripConsentAttachmentView(TripConsentDetailView):
                 or hashlib.sha256(body).hexdigest() != record["attachment_sha256"]):
             raise ValidationError("تعذر التحقق من سلامة المرفق المحفوظ؛ لم يتغير السجل.")
         extension = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "application/pdf": "pdf"}[mime]
+        if preview and mime not in ("image/jpeg", "image/png", "image/webp"):
+            raise ValidationError("المعاينة متاحة للصور فقط؛ يمكنك تنزيل مرفق PDF من الاستمارة.")
         response = HttpResponse(body, content_type=mime)
-        response["Content-Disposition"] = 'attachment; filename="trip-attachment-{}.{}"'.format(record["reference"], extension)
+        disposition = "inline" if preview else "attachment"
+        response["Content-Disposition"] = '{}; filename="trip-attachment-{}.{}"'.format(disposition, record["reference"], extension)
         response["Content-Security-Policy"] = "default-src 'none'; sandbox"
         return response

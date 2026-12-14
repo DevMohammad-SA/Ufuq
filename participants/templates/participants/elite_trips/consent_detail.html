@@ -9,7 +9,16 @@
 <section class="et-panel et-no-print" aria-labelledby="et-saved-attachment-title">
   <h2 id="et-saved-attachment-title">المرفق المحفوظ</h2>
   <p>{{ attachment_label|default:"المرفق" }}</p>
-  <p class="et-hint">التنزيل خاص بصاحب الاستمارة والمشرف العام، ويحتاج إلى اتصال وتحقق من صلاحية الحساب. لا يُدمج الملف في وثيقة الاستمارة PDF.</p>
+  <p class="et-hint">المعاينة والتنزيل خاصان بصاحب الاستمارة والمشرف العام، ويحتاجان إلى اتصال وصلاحية حساب سارية. لا يُدمج المرفق في وثيقة الاستمارة PDF.</p>
+  {% if attachment_preview_url %}
+  <details class="et-keyboard-help">
+    <summary>معاينة صورة المرفق</summary>
+    <p class="et-hint">يمكنك الاطلاع على الصورة هنا دون تنزيلها كملف، أو فتحها بحجمها الكامل للتكبير.</p>
+    <img class="et-signature-preview" style="max-width:100%;aspect-ratio:auto" src="{{ attachment_preview_url }}" alt="صورة المرفق المحفوظ — {{ attachment_label|default:'المرفق' }}" loading="lazy" decoding="async" referrerpolicy="same-origin">
+    <a class="et-button" href="{{ attachment_preview_url }}" target="_blank" rel="noopener noreferrer">فتح الصورة بحجمها الكامل</a>
+    <p class="et-hint">إذا لم تظهر الصورة، تأكد من اتصالك أو استخدم زر تنزيل المرفق أدناه.</p>
+  </details>
+  {% else %}<p class="et-hint">المعاينة داخل الصفحة متاحة للصور فقط. يمكنك تنزيل مرفق PDF لفتحه.</p>{% endif %}
   {% if attachment_download_url %}<a class="et-button" href="{{ attachment_download_url }}">تنزيل المرفق المحفوظ</a>{% else %}<p class="et-error">تعذر توفير رابط التنزيل المحمي؛ لم يتغير الرد المحفوظ.</p>{% endif %}
 </section>
 {% endif %}
