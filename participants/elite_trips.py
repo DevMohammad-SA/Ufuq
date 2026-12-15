@@ -495,6 +495,44 @@ def consent_payload(form):
     return payload
 
 
+def consent_revision(nomination):
+    """Only explicit resets of this invitation invalidate its old review tokens."""
+    return EliteTripAudit.objects.filter(trip_id=nomination.trip_id, event="consent_reset",
+                                        data__nomination_id=nomination.pk).count()
+
+
+def reset_consent(actor, consent_id, data):
+    _require_actor(actor)
+    _confirm(_single(data, "confirm"))
+    if _single(data, "action") != "reset":
+        raise ValidationError("الإجراء المطلوب غير معروف.")
+    version = _single(data, "version")
+    reference = _single(data, "reference")
+    permitted = {"action", "version", "reference", "confirm", "csrfmiddlewaretoken"}
+    if any(name not in permitted for name in data):
+        raise ValidationError("هذا الإجراء لمسح الرد المحدد فقط؛ لا تُرسل بيانات إضافية.")
+    consent_id = _id(consent_id)
+    with transaction.atomic():
+        actor, _ = _lock_users(actor)
+        initial = get_object_or_404(scoped_consents(actor).only("pk", "nomination_id"), pk=consent_id)
+        trip_id = EliteTripNomination.objects.values_list("trip_id", flat=True).get(pk=initial.nomination_id)
+        trip = get_object_or_404(EliteTrip.objects.select_for_update(), pk=trip_id)
+        _version(trip, version)
+        if trip.status != EliteTrip.Status.APPROVED or trip.approved_at is None:
+            raise ValidationError("يمكن مسح القرار في الرحلة المعتمدة المفتوحة فقط؛ المغلقة والملغاة للعرض.")
+        nomination = get_object_or_404(EliteTripNomination.objects.select_for_update(),
+                                      pk=initial.nomination_id, trip=trip)
+        if not nomination.frozen_member or not nomination.is_selected:
+            raise ValidationError("مسح القرار متاح للمرشح الحالي فقط؛ رد من أزيل ترشيحه محفوظ في الأرشيف.")
+        consent = get_object_or_404(GuardianTripConsent.objects.select_for_update().only("pk", "reference", "nomination_id"),
+                                   pk=consent_id, nomination=nomination)
+        if not constant_time_compare(str(consent.reference), str(reference)):
+            raise ValidationError("تغيّر الرد المحدد؛ حدّث الصفحة قبل المسح. لم يُمسح الرد الحالي.")
+        consent.delete()
+        _audit(trip, actor, "consent_reset", nomination_id=nomination.pk, consent_id=consent_id, version=trip.version)
+        return trip
+
+
 def _review_binding(user, nomination, form):
     binding = {"user": user.pk, "nomination": nomination.pk, "trip": nomination.trip.snapshot_sha256,
                "payload": digest(consent_payload(form))}
@@ -502,17 +540,29 @@ def _review_binding(user, nomination, form):
     # operational revision, removing and re-adding cannot revive an old review.
     if EliteTripAudit.objects.filter(trip_id=nomination.trip_id, event="published_updated").exists():
         binding["trip_version"] = nomination.trip.version
+    revision = consent_revision(nomination)
+    if revision:
+        binding["consent_revision"] = revision
     return binding
 
 
-def make_review_token(user, nomination, form):
+def make_review_token(user, nomination, form, *, attachment_revision=None):
     _require_actor(user, student=True)
-    current = get_object_or_404(own_nominations(user, selected=True).select_related("trip"), pk=nomination.pk)
-    if current.trip.status != EliteTrip.Status.APPROVED or GuardianTripConsent.objects.filter(nomination=current).exists():
-        raise ValidationError("لم تعد الدعوة مفتوحة لاستلام قرار جديد.")
     consent_payload(form)
-    _ensure_attachment_policy(current.trip, form)
-    return signing.dumps(_review_binding(user, current, form), salt=REVIEW_SALT, compress=True)
+    with transaction.atomic():
+        actor, _ = _lock_users(user, student=True)
+        initial = get_object_or_404(own_nominations(actor, selected=True).only("pk", "trip_id"), pk=nomination.pk)
+        trip = get_object_or_404(EliteTrip.objects.select_for_update(), pk=initial.trip_id)
+        current = get_object_or_404(EliteTripNomination.objects.select_for_update(), pk=initial.pk,
+                                   trip=trip, frozen_member=True, is_selected=True)
+        current.trip = trip
+        if (trip.status != EliteTrip.Status.APPROVED or trip.approved_at is None
+                or GuardianTripConsent.objects.filter(nomination=current).exists()):
+            raise ValidationError("لم تعد الدعوة مفتوحة لاستلام قرار جديد.")
+        if attachment_revision is not None and attachment_revision != consent_revision(current):
+            raise ValidationError("مُسح الرد أثناء استعادة المرفق؛ اختر الملف مجددًا وراجع الاستمارة.")
+        _ensure_attachment_policy(trip, form)
+        return signing.dumps(_review_binding(actor, current, form), salt=REVIEW_SALT, compress=True)
 
 
 def submit_consent(user, nomination_id, data, files=None):

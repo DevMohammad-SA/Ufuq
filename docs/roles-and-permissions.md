@@ -71,6 +71,7 @@
 | `EliteTripEditView/EliteTripReviewView` | `elite_trip_edit/elite_trip_review` | العام النشط فقط؛ استثناء قراءة البيئة لا يفتح الإعداد أو المراجعة أو الاعتماد ولا أي خدمة إدارة |
 | `TripConsentDetailView/TripConsentPDFView` | `trip_consent_detail/trip_consent_pdf` | العام النشط أو الطالب صاحب الرد ضمن الرحلات غير الملغاة؛ لا وصول للبيئة من متابعة الحالات، والملغاة للعام فقط |
 | `TripConsentAttachmentView` | `trip_consent_attachment` | GET/HEAD/OPTIONS للعام النشط أو الطالب العادي النشط صاحب الرد غير الملغى فقط؛ SQL يعيد فحص الدور والنشاط والملكية قبل blob. لا وصول للبيئة أوالنظام أوالمحدود ولو بمنح أخرى |
+| `TripConsentResetView` | `trip_consent_reset` | العام النشط فقط، مرشح حالي مجمد في approved المفتوحة: GET تأكيد دون بايتات خاصة، POST مسح الرد كاملًا مع CSRF وconfirm/version/UUID وفحوص تحت الأقفال. لا وصول للطالب أو المحاكاة أو البيئة أو النظام أو المحدود. |
 | `ParticipantImportView` | `import_participants` | `role in (GENERAL_SUPERVISOR, SUPERADMIN)` |
 | `AddParticipantView` | `add_participant` | `can_add_students` فعلي: العام/النظام أو تفويض الإضافة للبيئة ضمن إسنادها أو المحدود بكل البيئات، بعد قفل الحساب والتحقق من البيئة |
 | `GeneralSupervisorDashboardView` | `general_supervisor_dashboard` | `role in (GENERAL_SUPERVISOR, SUPERADMIN)`؛ مدخل المقارنة البيانية لمركز التقارير يظهر للعام النشط فقط ولا يمنح النظام صلاحية المركز |

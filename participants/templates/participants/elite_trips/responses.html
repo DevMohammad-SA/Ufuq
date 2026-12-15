@@ -32,7 +32,7 @@
 </section>
 <p class="et-notice">{{ verification_disclosure }} {{ privacy_text }}</p>
 {% if can_close or can_cancel %}
-<section class="et-panel et-no-print" aria-labelledby="et-lifecycle-title"><h2 id="et-lifecycle-title">إيقاف استقبال الردود</h2><p class="et-muted">الإغلاق والإلغاء يوقفان الردود الجديدة، مع إبقاء الرحلة والقرارات والتواقيع والوثائق المحفوظة. لا يوجد حذف للسجل.</p>
+<section class="et-panel et-no-print" aria-labelledby="et-lifecycle-title"><h2 id="et-lifecycle-title">إيقاف استقبال الردود</h2><p class="et-muted">الإغلاق والإلغاء يوقفان الردود الجديدة، مع إبقاء الرحلة والقرارات والتواقيع والوثائق المحفوظة. لا يحذف أي منهما السجل.</p>
 {% if can_close %}
 <details class="et-lifecycle"><summary>إغلاق الرحلة…</summary>
 <form method="post" action="{% url 'participants:elite_trip_responses' trip.pk %}" data-elite-post>

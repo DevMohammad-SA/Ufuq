@@ -5,6 +5,7 @@ import re
 from collections import Counter
 
 from django import forms
+from django.contrib import messages
 from django.core import signing
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db.models import Count, Q
@@ -278,7 +279,9 @@ class EliteTripResponsesView(PrivateTripView):
                              "notes": consent.notes if consent else "",
                              "notes_display": (consent.notes or "لا توجد ملاحظات") if consent else "بانتظار رد ولي الأمر",
                              "submitted_at": services.timezone.localtime(consent.submitted_at, services.RIYADH) if consent else None,
-                             "consent_id": consent.pk if consent else None})
+                             "consent_id": consent.pk if consent else None,
+                             "can_reset_consent": bool(consent and nomination.is_selected
+                                 and trip.status == EliteTrip.Status.APPROVED and trip.approved_at is not None)})
         active_rows = [row for row in rows if row["is_selected"]]
         archived_rows = [row for row in rows if not row["is_selected"]]
         return self.context(trip, trip=trip, trip_data=services.trip_data(trip), rows=rows, groups=groups, filters=filters,
@@ -367,15 +370,19 @@ class TripInvitationView(PrivateTripView):
             raise Http404 from None
         return get_object_or_404(services.own_nominations(self.request.user, selected=True).select_related("trip"), pk=pk)
 
-    def attachment_resume_binding(self, nomination, form):
+    def attachment_resume_binding(self, nomination, form, *, revision=None):
         # This ticket authorizes only re-review of these validated bytes, never
         # final submission. A fresh full-payload review token is still required.
-        return {"user": self.request.user.pk, "nomination": nomination.pk,
+        binding = {"user": self.request.user.pk, "nomination": nomination.pk,
                 "trip": nomination.trip.snapshot_sha256,
                 "attachment_sha256": hashlib.sha256(form.attachment_bytes).hexdigest(),
                 "attachment_mime": form.attachment_mime}
+        revision = services.consent_revision(nomination) if revision is None else revision
+        if revision:
+            binding["consent_revision"] = revision
+        return binding
 
-    def invitation_context(self, nomination, form=None, error="", *, recover_attachment=True):
+    def invitation_context(self, nomination, form=None, error="", *, recover_attachment=True, attachment_revision=None):
         consent = GuardianTripConsent.objects.filter(nomination=nomination).defer("signature", "attachment").first()
         form = form if form is not None else services.consent_form(nomination.trip)
         image = form.cleaned_data.get("signature", "") if form.is_bound and hasattr(form, "cleaned_data") else ""
@@ -390,7 +397,8 @@ class TripInvitationView(PrivateTripView):
             # file even when some other field failed initial validation.
             form.data = form.data.copy()
             form.data["attachment_data"] = attachment_data
-            resume_token = signing.dumps(self.attachment_resume_binding(nomination, form),
+            # Never promote validated old bytes to a newer reset revision.
+            resume_token = signing.dumps(self.attachment_resume_binding(nomination, form, revision=attachment_revision),
                 salt="participants.elite-trip.attachment-resume.v1", compress=True)
         nomination, safe_trip, consent = services.student_safe_objects(nomination, consent)
         return self.context(nomination.trip, nomination=nomination, trip=nomination.trip,
@@ -417,6 +425,7 @@ class TripInvitationView(PrivateTripView):
         if request.POST["action"] == "submit":
             services._single(request.POST, "confirm")
             services._single(request.POST, "review_token")
+        attachment_revision = None
         resume_review = request.POST["action"] == "review" and bool(request.POST.get("attachment_resume_token"))
         form = services.consent_form(nomination.trip, request.POST, request.FILES,
                                      allow_reviewed_attachment=request.POST["action"] == "submit" or resume_review)
@@ -428,13 +437,14 @@ class TripInvitationView(PrivateTripView):
                 if not form.attachment_bytes or not services.constant_time_compare(
                         services.digest(ticket), services.digest(self.attachment_resume_binding(nomination, form))):
                     raise signing.BadSignature
+                attachment_revision = ticket.get("consent_revision", 0)
             except (signing.BadSignature, ValueError, TypeError, ValidationError):
                 # Never mint a new recovery ticket from an untrusted resume.
                 return self.render(self.invitation_context(nomination,
                     error="تعذر استعادة المرفق؛ اختر الملف مجددًا وراجع الاستمارة."), status=400)
         if not valid:
             return self.render(self.invitation_context(nomination, form=form,
-                recover_attachment=request.POST["action"] != "submit"), status=200)
+                recover_attachment=request.POST["action"] != "submit", attachment_revision=attachment_revision), status=200)
         if request.POST["action"] == "submit":
             try:
                 consent, _ = services.submit_consent(request.user, pk, request.POST, request.FILES)
@@ -443,19 +453,23 @@ class TripInvitationView(PrivateTripView):
                 # review of this exact payload may retain the file. Ignoring
                 # age here cannot authorize final submission.
                 recover = False
+                recovery_revision = None
                 try:
                     old_binding = signing.loads(services._single(request.POST, "review_token"), salt=services.REVIEW_SALT)
                     recover = services.constant_time_compare(services.digest(old_binding),
                         services.digest(services._review_binding(request.user, nomination, form)))
+                    if recover:
+                        recovery_revision = old_binding.get("consent_revision", 0)
                 except (signing.BadSignature, ValueError, TypeError, ValidationError):
                     pass
                 return self.render(self.invitation_context(self.nomination(pk), form=form,
-                    error=_error_text(error), recover_attachment=recover), status=400)
+                    error=_error_text(error), recover_attachment=recover, attachment_revision=recovery_revision), status=400)
             return redirect("participants:trip_consent_detail", pk=consent.pk)
         try:
-            token = services.make_review_token(request.user, nomination, form)
+            token = services.make_review_token(request.user, nomination, form, attachment_revision=attachment_revision)
         except ValidationError as error:
-            return self.render(self.invitation_context(nomination, form=form, error=_error_text(error)), status=400)
+            return self.render(self.invitation_context(nomination, form=form, error=_error_text(error),
+                recover_attachment=attachment_revision is None), status=400)
         values = {name: form.cleaned_data[name] for name in CONSENT_FIELDS}
         values["decision_label"] = dict(GuardianTripConsent.Decision.choices)[values["decision"]]
         values["guardian_relation_label"] = dict(GuardianTripConsent.Relation.choices)[values["guardian_relation"]]
@@ -499,10 +513,51 @@ class TripConsentDetailView(PrivateTripView):
     def get(self, request, pk):
         consent = self.consent(pk)
         context = services.consent_document_context(consent)
+        context["can_reset_consent"] = (services.can_manage_elite_trips(request.user)
+            and consent.nomination.is_selected and consent.nomination.frozen_member
+            and consent.nomination.trip.status == EliteTrip.Status.APPROVED
+            and consent.nomination.trip.approved_at is not None)
         if services.can_use_student_trips(request.user):
             nomination, trip, safe_consent = services.student_safe_objects(consent.nomination, consent)
             context.update(nomination=nomination, trip=trip, consent=safe_consent)
         return self.render(self.context(context["trip"], **context))
+
+
+class TripConsentResetView(PrivateTripView):
+    template_name = "participants/elite_trips/consent_reset.html"
+    page_title = "مسح قرار ولي الأمر"
+    actions = ("reset",)
+
+    def reset_context(self, pk, *, error=""):
+        try:
+            pk = services._id(pk)
+        except ValidationError:
+            raise Http404 from None
+        consent = get_object_or_404(services.scoped_consents(self.request.user).select_related("nomination__trip").only(
+            "pk", "reference", "decision", "nomination_id", "nomination__id", "nomination__trip_id",
+            "nomination__student_name", "nomination__is_selected", "nomination__frozen_member",
+            "nomination__trip__id", "nomination__trip__title", "nomination__trip__status",
+            "nomination__trip__approved_at", "nomination__trip__version", "nomination__trip__snapshot",
+        ), pk=pk)
+        nomination = consent.nomination
+        trip = nomination.trip
+        if not nomination.is_selected or not nomination.frozen_member or trip.status != EliteTrip.Status.APPROVED or trip.approved_at is None:
+            raise ValidationError("مسح القرار متاح للمرشح الحالي في الرحلة المعتمدة المفتوحة فقط.")
+        return self.context(trip, trip=trip, consent=consent, student_name=nomination.student_name,
+                            decision_label=consent.get_decision_display(), version=trip.version, error=error)
+
+    def get(self, request, pk):
+        return self.render(self.reset_context(pk))
+
+    def post(self, request, pk):
+        try:
+            if request.FILES:
+                raise ValidationError("مسح القرار لا يقبل ملفات مرفقة أو بيانات رد جديد.")
+            trip = services.reset_consent(request.user, pk, request.POST)
+        except ValidationError as error:
+            return self.render(self.reset_context(pk, error=_error_text(error)), status=400)
+        messages.success(request, "تم مسح قرار ولي الأمر. عاد الطالب إلى بانتظار الرد، ويمكن إرسال استمارة جديدة من حسابه.")
+        return redirect("participants:elite_trip_responses", pk=trip.pk)
 
 
 class TripConsentPDFView(TripConsentDetailView):

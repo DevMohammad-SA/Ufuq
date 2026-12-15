@@ -1,0 +1,22 @@
+{% extends "participants/elite_trips/base.html" %}
+{% block elite_content %}
+<header class="et-hero"><p class="et-eyebrow">رحّال / متابعة ردود ولي الأمر</p><h1>مسح قرار ولي الأمر</h1><p>{{ trip.title }}</p></header>
+{% include "participants/elite_trips/_errors.html" %}
+<section class="et-panel" aria-labelledby="et-reset-title">
+  <h2 id="et-reset-title">تأكيد مسح الرد</h2>
+  <p><strong>الطالب:</strong> {{ student_name }}</p>
+  <p><strong>القرار الحالي:</strong> {{ decision_label }}</p>
+  <p class="et-notice et-notice--error">سيُحذف هذا الرد كاملًا، بما فيه ملاحظات ولي الأمر وتوقيعه والمرفق إن وُجد. لا يمكن استعادته من هذه الصفحة.</p>
+  <p class="et-notice">تعود الحالة إلى «بانتظار الرد». يمكن لولي الأمر إرسال قرار جديد من حساب الطالب، مع الإقرار والتوقيع وإعادة اختيار المرفق إذا كان مطلوبًا عند الموافقة. لا تتغير بيانات الرحلة أو ترشيح الطالب.</p>
+  <p class="et-hint">يُسجل تنفيذ المسح دون حفظ محتوى الرد في سجل التدقيق. لا يمحو هذا الإجراء النسخ الاحتياطية أو الملفات التي سبق تنزيلها.</p>
+  <form method="post" action="{% url 'participants:trip_consent_reset' consent.pk %}" data-elite-post>
+    {% csrf_token %}
+    <input type="hidden" name="action" value="reset">
+    <input type="hidden" name="version" value="{{ version }}">
+    <input type="hidden" name="reference" value="{{ consent.reference }}">
+    <label class="et-check" for="et-reset-confirm"><input id="et-reset-confirm" type="checkbox" name="confirm" value="yes" required data-final-confirm><span>أفهم أن الرد وتوقيعه ومرفقه سيُحذفون، وأريد مسح قرار ولي الأمر لهذا الطالب.</span></label>
+    <div class="et-actions"><button class="et-button et-button--danger" type="submit" data-final-button>تأكيد مسح قرار ولي الأمر</button><a class="et-button" href="{% url 'participants:trip_consent_detail' consent.pk %}">تراجع والعودة إلى الاستمارة</a></div>
+    <p class="et-submit-status" data-submit-status role="status" aria-live="polite"></p>
+  </form>
+</section>
+{% endblock %}

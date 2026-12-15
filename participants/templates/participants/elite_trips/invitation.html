@@ -54,7 +54,7 @@
   {% for message in form.declaration_accepted.errors %}<p class="et-error">{{ message }}</p>{% endfor %}
   <p class="et-notice" style="margin-top:18px">{{ privacy_text }}</p>
   <div class="et-actions"><button class="et-button et-button--primary" type="submit" data-signature-review-button disabled>مراجعة القرار والتوقيع قبل الإرسال</button><a class="et-button" href="{% url 'participants:student_trips' %}">العودة إلى رحلاتي</a></div>
-  <p class="et-hint">هذه الخطوة تعرض المراجعة فقط؛ لا يُحفظ الرد إلا بعد التأكيد النهائي في الصفحة التالية. بعد الحفظ لا يمكن تعديل الرد أو مسحه من الواجهة.</p>
+  <p class="et-hint">هذه الخطوة تعرض المراجعة فقط؛ لا يُحفظ الرد إلا بعد التأكيد النهائي في الصفحة التالية. إذا أردت تغيير القرار بعد الحفظ، تواصل مع المشرف العام لمسح الرد وإتاحة استمارة جديدة ما دامت الرحلة مفتوحة وترشيح الطالب قائمًا.</p>
   <p class="et-submit-status" data-submit-status role="status" aria-live="polite"></p>
   <noscript><p class="et-notice et-notice--error">JavaScript مطلوب لرسم التوقيع ومراجعته. لا يمكن إرسال استمارة موقعة من هذا المتصفح وهو معطّل؛ لم يتم حفظ أي رد.</p></noscript>
   {% if request.student_simulation %}</fieldset>{% endif %}

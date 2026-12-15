@@ -20,6 +20,7 @@ from .elite_trip_views import (
     EliteTripListView, EliteTripEditView, EliteTripReviewView, EliteTripResponsesView,
     StudentTripsView, TripInvitationView, TripConsentDetailView, TripConsentPDFView,
     TripNotificationsView, TripNotificationReadView, TripConsentAttachmentView,
+    TripConsentResetView,
 )
 from .elite_trip_update_views import EliteTripManageView
 
@@ -50,6 +51,7 @@ urlpatterns = [
     path("trip-consents/<int:pk>/", TripConsentDetailView.as_view(), name="trip_consent_detail"),
     path("trip-consents/<int:pk>/pdf/", TripConsentPDFView.as_view(), name="trip_consent_pdf"),
     path("trip-consents/<int:pk>/attachment/", TripConsentAttachmentView.as_view(), name="trip_consent_attachment"),
+    path("trip-consents/<int:pk>/reset/", TripConsentResetView.as_view(), name="trip_consent_reset"),
     path("import/", views.ParticipantImportView.as_view(), name="import_participants"),
     path("add-participant/", views.AddParticipantView.as_view(), name="add_participant"),
     path("general-supervisor/dashboard/", views.GeneralSupervisorDashboardView.as_view(), name="general_supervisor_dashboard"),
